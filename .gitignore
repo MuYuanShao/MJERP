@@ -8,3 +8,14 @@
 
 ## front
 **/*.lock
+
+## 本地运行产物（不纳入版本管理）
+/.logs/
+/logs.home_IS_UNDEFINED/
+/data/
+/config/
+/.mvn-settings.xml
+/start-all.ps1
+/start-backend.ps1
+/start-frontend.ps1
+/stop-all.ps1

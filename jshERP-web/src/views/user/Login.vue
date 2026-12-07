@@ -64,8 +64,7 @@
       <div class="login-copyright" v-if="device === 'mobile'">
         <a-row>
           <a-col>
-            © 2015-2030 Powered By
-            <a style="color:#00458a;" :href="systemUrl" target="_blank">官方网站</a>
+            © 2015-2030 Powered By {{systemTitle}}
           </a-col>
         </a-row>
       </div>
@@ -94,7 +93,6 @@
       return {
         customActiveKey: "tab1",
         systemTitle: window.SYS_TITLE,
-        systemUrl: window.SYS_URL,
         loginBtn: false,
         // login type: 0 email, 1 username, 2 telephone
         loginType: 0,
@@ -243,8 +241,9 @@
         }
         if(res.data && res.data.user) {
           if(res.data.user.loginName === 'admin'){
-            let desc = 'admin只是平台运维用户，真正的管理员是租户(测试账号为jsh），admin不能编辑任何业务数据，只能配置平台菜单和创建租户'
-            this.$message.info(desc,30)
+            // 该提示已按要求注释，如需恢复取消下面三行的注释即可
+            // let desc = 'admin只是平台运维用户，真正的管理员是租户(测试账号为jsh），admin不能编辑任何业务数据，只能配置平台菜单和创建租户'
+            // this.$message.info(desc,30)
           } else {
             getPlatformConfigByKey({ "platformKey": "bill_excel_url" }).then((res) => {
               if (res && res.code === 200) {

@@ -33,8 +33,8 @@ public class Swagger2Config {
 
     private ApiInfo apiInfo() {
         return new ApiInfoBuilder()
-                .title("管伊佳ERP Restful Api")
-                .description("管伊佳ERP接口描述")
+                .title("迈嘉ERP Restful Api")
+                .description("迈嘉ERP接口描述")
                 .termsOfServiceUrl("http://127.0.0.1")
                 .contact(new Contact("jishenghua", "", ""))
                 .version("3.0")

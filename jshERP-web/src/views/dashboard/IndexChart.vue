@@ -124,15 +124,6 @@
                 data-intro="展示服务到期时间（快到期时会出现续费链接，请注意及时续费）、
           用户数量（是指最多可以录入的用户数量）、版权信息">
           <div class="hidden-xs" style="float:right;">
-            <a-popover
-              trigger="hover"
-              :visible="hovered"
-              @visibleChange="handleHoverChange">
-              <div slot="content">
-                <img src="/static/weixin.jpg" style="width:258px" />
-              </div>
-              <a-button type="link" v-if="showWeixinSpan()">管伊佳ERP微信小程序</a-button>
-            </a-popover>
             &copy; 2015-2030 {{systemTitle}} V3.6
           </div>
           <a-tag v-if="tenant.type==0" color="blue">试用到期：{{tenant.expireTime}}</a-tag>
@@ -176,9 +167,7 @@
     },
     data() {
       return {
-        hovered: false,
         systemTitle: window.SYS_TITLE,
-        systemUrl: window.SYS_URL,
         loading: true,
         center: null,
         statistics: {},
@@ -266,17 +255,7 @@
           }
         })
       },
-      handleHoverChange(visible) {
-        this.hovered = visible
-      },
-      showWeixinSpan() {
-        let host = window.location.host
-        if(host === 'cloud.gyjerp.com') {
-          return true
-        } else {
-          return false
-        }
-      }
+      // 原「微信小程序」入口及其域名判断已删除
     }
   }
 </script>
