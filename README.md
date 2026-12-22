@@ -46,31 +46,3 @@
 * 数据库：MySQL，库名 `jsh_erp`，初始化脚本为 `jshERP-boot/docs/jsh_erp.sql`
 * Redis：需在本地运行，连接信息见 `config/application.yml`
 * 默认账号：租户管理员 `jsh / 123456`，平台运维 `admin / 123456`
-
-# 开源说明
-
-* 本系统100%开源，遵守 Apache-2.0 协议，企业可以商用
-* 支持全球73种语言，在登录后右上角“界面设置”页面进行切换
-
-# 系统美图
-
-* 首页
-![输入图片说明](jshERP-web/public/static/screenshot/1.jpg)
-* 零售管理
-![输入图片说明](jshERP-web/public/static/screenshot/2.jpg)
-* 采购管理
-![输入图片说明](jshERP-web/public/static/screenshot/3.jpg)
-* 销售管理
-![输入图片说明](jshERP-web/public/static/screenshot/4.jpg)
-* 仓库管理
-![输入图片说明](jshERP-web/public/static/screenshot/5.jpg)
-* 财务管理
-![输入图片说明](jshERP-web/public/static/screenshot/6.jpg)
-* 报表查询
-![输入图片说明](jshERP-web/public/static/screenshot/7.jpg)
-* 商品管理
-![输入图片说明](jshERP-web/public/static/screenshot/8.jpg)
-* 基本资料
-![输入图片说明](jshERP-web/public/static/screenshot/9.jpg)
-* 系统管理
-![输入图片说明](jshERP-web/public/static/screenshot/10.jpg)
