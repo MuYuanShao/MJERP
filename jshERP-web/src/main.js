@@ -16,7 +16,6 @@ import Print from 'vue-print-nb-jeecg'
 /*import '@babel/polyfill'*/
 import preview from 'vue-photo-preview'
 import 'vue-photo-preview/dist/skin.css'
-import 'intro.js/introjs.css'
 
 import {
   ACCESS_TOKEN,

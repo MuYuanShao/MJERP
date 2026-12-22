@@ -24,10 +24,6 @@
             <slot name="title">{{ title }}</slot>
           </a-col>
           <a-col class="right">
-            <a-tooltip title="新手引导">
-              <a-button v-if="switchHelp" @click="handleHelp" style="right:112px;" class="ant-modal-close ant-modal-close-x"
-                        ghost type="link" icon="question-circle"/>
-            </a-tooltip>
             <a-button v-if="switchFullscreen" @click="toggleFullscreen" class="ant-modal-close ant-modal-close-x"
                       ghost type="link" :icon="fullscreenButtonIcon"/>
           </a-col>
@@ -51,9 +47,8 @@
 <script>
 
   import { getClass, getStyle } from '@/utils/props-util'
-  import { triggerWindowResizeEvent, handleIntroJs } from "@/utils/util"
+  import { triggerWindowResizeEvent } from "@/utils/util"
   import {mixinDevice} from '@/utils/mixin'
-  import Vue from 'vue'
 
   export default {
     name: 'JModal',
@@ -64,13 +59,13 @@
       visible: Boolean,
       // 前缀代号
       prefixNo: String,
-      // 是否全屏弹窗，当全屏时无论如何都会禁止 body 滚动。可使用 .sync 修饰符
-      fullscreen: {
+      // 已停用新手引导（保留该 prop 仅用于兼容旧调用方）
+      switchHelp: {
         type: Boolean,
         default: false
       },
-      // 是否允许展示新手引导（允许后右上角会出现一个按钮）
-      switchHelp: {
+      // 是否全屏弹窗，当全屏时无论如何都会禁止 body 滚动。可使用 .sync 修饰符
+      fullscreen: {
         type: Boolean,
         default: false
       },
@@ -169,13 +164,6 @@
       },
       handleCancel() {
         this.close()
-      },
-
-      /** 新手引导 */
-      handleHelp() {
-        let element = 'intro_cache_' + this.prefixNo
-        Vue.ls.remove(element)
-        handleIntroJs(this.prefixNo, 1)
       },
 
       /** 切换全屏 */

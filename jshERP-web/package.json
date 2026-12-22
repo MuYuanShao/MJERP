@@ -16,7 +16,6 @@
     "codemirror": "^5.46.0",
     "dayjs": "^1.8.0",
     "enquire.js": "^2.1.6",
-    "intro.js": "^4.2.2",
     "jquery": "^1.12.4",
     "js-cookie": "^2.2.0",
     "lodash.get": "^4.4.2",
