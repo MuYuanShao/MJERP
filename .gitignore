@@ -1,0 +1,27 @@
+## ide
+**/.idea
+*.iml
+
+## backend
+**/target
+**/logs
+
+## front
+**/*.lock
+
+## 本地运行产物（不纳入版本管理）
+/.logs/
+/logs.home_IS_UNDEFINED/
+/data/
+/config/
+/.mvn-settings.xml
+/start-all.ps1
+/start-backend.ps1
+/start-frontend.ps1
+/stop-all.ps1
+
+## 本地部署打包产物（含环境配置与第三方安装包，不纳入版本管理）
+/.deploy/
+
+## 内部会议纪要（含测试账号与服务器信息，不纳入版本管理）
+/docs/
