@@ -47,6 +47,10 @@
             :rowSelection="{selectedRowKeys: selectedRowKeys, onChange: onSelectChange}"
             @change="handleTableChange">
             <span slot="action" slot-scope="text, record">
+              <template v-if="ownerId && record.id !== ownerId">
+                <a @click="$refs.jobs.open(record)">岗位授权</a>
+                <a-divider type="vertical" />
+              </template>
               <a v-if="btnEnableList.indexOf(1)>-1 && depotFlag === '1' " @click="btnSetDepot(record)">分配仓库</a>
               <a-divider v-if="btnEnableList.indexOf(1)>-1 && depotFlag === '1'" type="vertical" />
               <a v-if="btnEnableList.indexOf(1)>-1 && customerFlag === '1'" @click="btnSetCustomer(record)">分配客户</a>
@@ -67,6 +71,7 @@
           </a-table>
         </div>
         <!-- table区域-end -->
+        <job-access-modal v-if="ownerId" ref="jobs" />
         <user-modal ref="modalForm" @ok="modalFormOk"></user-modal>
         <user-depot-modal ref="userDepotModal" @ok="modalFormOk"></user-depot-modal>
         <user-customer-modal ref="userCustomerModal" @ok="modalFormOk"></user-customer-modal>
@@ -77,6 +82,9 @@
 </template>
 <!-- b y 7 5 2 7  1 8 9 2 0 -->
 <script>
+  import JobAccessModal from './modules/JobAccessModal'
+  import Vue from 'vue'
+  import { USER_INFO } from '@/store/mutation-types'
   import UserModal from './modules/UserModal'
   import UserDepotModal from './modules/UserDepotModal'
   import UserCustomerModal from './modules/UserCustomerModal'
@@ -89,6 +97,7 @@
     name: "UserList",
     mixins: [JeecgListMixin],
     components: {
+      JobAccessModal,
       UserModal,
       UserDepotModal,
       UserCustomerModal,
@@ -96,7 +105,9 @@
       JInput
     },
     data() {
+      const user = Vue.ls.get(USER_INFO) || {}
       return {
+        ownerId: user.id === user.tenantId ? user.id : null,
         labelCol: {
           span: 5
         },
@@ -124,7 +135,7 @@
             dataIndex: 'action',
             scopedSlots: {customRender: 'action'},
             align: "center",
-            width: 200
+            width: 275
           },
           { title: '登录名称', dataIndex: 'loginName', width: 100, align: "left"},
           { title: '用户姓名', dataIndex: 'username', width: 100, align: "left"},

@@ -47,6 +47,8 @@ public class DepotHeadController extends BaseController {
 
     @Resource
     private DepotHeadService depotHeadService;
+    @Resource
+    private com.jsh.erp.service.JobBillGuard jobBillGuard;
 
     @Resource
     private DepotService depotService;
@@ -122,6 +124,7 @@ public class DepotHeadController extends BaseController {
     public String forceCloseBatch(@RequestBody JSONObject jsonObject, HttpServletRequest request)throws Exception {
         Map<String, Object> objectMap = new HashMap<>();
         String ids = jsonObject.getString("ids");
+        jobBillGuard.checkIds(ids, false);
         int res = depotHeadService.batchForceClose(ids, request);
         if(res > 0) {
             return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
@@ -135,6 +138,7 @@ public class DepotHeadController extends BaseController {
     public String forceClosePurchaseBatch(@RequestBody JSONObject jsonObject, HttpServletRequest request)throws Exception {
         Map<String, Object> objectMap = new HashMap<>();
         String ids = jsonObject.getString("ids");
+        jobBillGuard.checkIds(ids, false);
         int res = depotHeadService.batchForceClosePurchase(ids, request);
         if(res > 0) {
             return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
@@ -182,6 +186,7 @@ public class DepotHeadController extends BaseController {
         Map<String, Object> objectMap = new HashMap<>();
         String status = jsonObject.getString("status");
         String ids = jsonObject.getString("ids");
+        jobBillGuard.checkIds(ids, true);
         int res = depotHeadService.batchSetStatus(status, ids);
         if(res > 0) {
             return returnJson(objectMap, ErpInfo.OK.name, ErpInfo.OK.code);
@@ -847,6 +852,7 @@ public class DepotHeadController extends BaseController {
     public Object quickEdit(@RequestBody JSONObject jsonObject, HttpServletRequest request) throws Exception{
         JSONObject result = ExceptionConstants.standardSuccess();
         Long id = jsonObject.getLong("id");
+        jobBillGuard.checkIds(String.valueOf(id), false);
         String remark = jsonObject.getString("remark");
         depotHeadService.quickEditDepotHead(id, remark, request);
         return result;

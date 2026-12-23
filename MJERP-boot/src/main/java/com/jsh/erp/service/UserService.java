@@ -901,7 +901,9 @@ public class UserService {
                 Long funId = btnStrObj.getLong("funId");
                 JSONObject btnStrWithUrlObj = new JSONObject();
                 btnStrWithUrlObj.put("url", functionMap.get(funId));
-                btnStrWithUrlObj.put("btnStr", btnStrObj.getString("btnStr"));
+                JobAccess scope = JobAccess.current();
+                String original = btnStrObj.getString("btnStr");
+                btnStrWithUrlObj.put("btnStr", scope == null ? original : scope.buttons(functionMap.get(funId), original));
                 btnStrWithUrlArr.add(btnStrWithUrlObj);
             }
         }

@@ -44,7 +44,11 @@ public class DepotService {
         for (int i = 0; i < rows.size(); i++) {
             JSONObject row = rows.getJSONObject(i);
             for (String key : new String[]{"depotId", "anotherDepotId"}) {
-                if (StringUtil.isExist(row.get(key)) && !allowed.contains(row.getLong(key))) {
+                if (!StringUtil.isExist(row.get(key))) continue;
+                Long id = row.getLong(key);
+                JobAccess scope = JobAccess.current();
+                if ("anotherDepotId".equals(key) && scope != null && scope.canReceive(id)) continue;
+                if (!allowed.contains(id)) {
                     throw new BusinessRunTimeException(403, "请选择已授权且启用的实物仓库");
                 }
             }
@@ -117,6 +121,11 @@ public class DepotService {
         DepotExample example = new DepotExample();
         example.createCriteria().andTypeEqualTo(0).andEnabledEqualTo(true).andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
         example.setOrderByClause("sort asc, id desc");
+        JobAccess scope = JobAccess.current();
+        if (scope != null) {
+            if (scope.depots.isEmpty()) return new ArrayList<>();
+            example.getOredCriteria().get(0).andIdIn(new ArrayList<>(scope.depots));
+        }
         List<Depot> list=null;
         try{
             list=depotMapper.selectByExample(example);
@@ -358,6 +367,17 @@ public class DepotService {
 
     public JSONArray findDepotByCurrentUser() throws Exception {
         JSONArray arr = new JSONArray();
+        JobAccess scope = JobAccess.current();
+        if (scope != null) {
+            for (Depot depot : getAllList()) {
+                JSONObject item = new JSONObject();
+                item.put("id", depot.getId());
+                item.put("depotName", depot.getName());
+                item.put("isDefault", depot.getIsDefault());
+                arr.add(item);
+            }
+            return arr;
+        }
         String type = "UserDepot";
         Long userId = userService.getCurrentUser().getId();
         List<Depot> dataList = findUserDepot();

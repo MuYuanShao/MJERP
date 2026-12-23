@@ -310,6 +310,11 @@ public class DepotHeadService {
      * @throws Exception
      */
     public String getCreatorByCurrentUser() throws Exception {
+        JobAccess scope = JobAccess.current();
+        if (scope != null) {
+            return scope.restrictCreators ? scope.creators.stream().map(String::valueOf)
+                    .collect(java.util.stream.Collectors.joining(",")) : "";
+        }
         String creator = "";
         User user = userService.getCurrentUser();
         String roleType = userService.getRoleTypeByUserId(user.getId()).getType(); //角色类型
@@ -1204,8 +1209,16 @@ public class DepotHeadService {
     public List<DepotHead> getBillListByLinkNumber(String linkNumber)throws Exception {
         DepotHeadExample example = new DepotHeadExample();
         example.createCriteria().andLinkNumberEqualTo(linkNumber).andSubTypeLike("退货").andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
-        return depotHeadMapper.selectByExample(example);
+        List<DepotHead> linked = depotHeadMapper.selectByExample(example);
+        JobAccess scope = JobAccess.current();
+        if (scope != null) {
+            for (DepotHead h : linked) jobBillGuard.byId(scope, h.getId(), false);
+        }
+        return linked;
     }
+
+    @Resource
+    private JobBillGuard jobBillGuard;
 
     /**
      * 新增单据主表及单据子表信息
@@ -1217,6 +1230,7 @@ public class DepotHeadService {
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public void addDepotHeadAndDetail(String beanJson, String rows,
                                       HttpServletRequest request) throws Exception {
+        jobBillGuard.edit(beanJson, rows, false);
         /**处理单据主表数据*/
         DepotHead depotHead = JSONObject.parseObject(beanJson, DepotHead.class);
         //判断用户是否已经登录过，登录过不再处理
@@ -1326,6 +1340,7 @@ public class DepotHeadService {
      */
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public void updateDepotHeadAndDetail(String beanJson, String rows,HttpServletRequest request)throws Exception {
+        jobBillGuard.edit(beanJson, rows, true);
         /**更新单据主表信息*/
         DepotHead depotHead = JSONObject.parseObject(beanJson, DepotHead.class);
         //判断用户是否已经登录过，登录过不再处理
@@ -1349,6 +1364,7 @@ public class DepotHeadService {
         }
         //获取之前的关联单据信息
         DepotHead preDepotHead = getDepotHead(depotHead.getId());
+        if (JobAccess.current() != null) depotHead.setCreator(preDepotHead.getCreator());
         //获取之前的会员id
         Long preOrganId = getDepotHead(depotHead.getId()).getOrganId();
         String subType = depotHead.getSubType();

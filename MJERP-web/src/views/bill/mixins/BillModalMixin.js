@@ -248,11 +248,12 @@ export const BillModalMixin = {
     },
     initDepot() {
       let that = this;
-      getAction('/depot/findDepotByCurrentUser').then((res) => {
+      const transfer = this.materialTable.columns.some(c => c.key === 'anotherDepotId')
+      Promise.all([getAction('/depot/findDepotByCurrentUser'), transfer ? getAction('/jobAccess/destinations') : null]).then(([res, extra]) => {
         if(res.code === 200){
-          let arr = res.data
           for(let item of that.materialTable.columns){
             if(item.key == 'depotId' || item.key == 'anotherDepotId') {
+              const arr = item.key === 'anotherDepotId' && extra && extra.code === 200 ? res.data.concat(extra.data) : res.data
               item.options = []
               for(let i=0; i<arr.length; i++) {
                 let depotInfo = {};

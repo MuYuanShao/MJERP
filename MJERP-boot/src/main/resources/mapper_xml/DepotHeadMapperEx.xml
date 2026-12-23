@@ -63,6 +63,31 @@
         <result column="oTime" jdbcType="VARCHAR" property="oTime" />
     </resultMap>
 
+    <sql id="permittedJobBill">
+        <bind name="job" value="@com.jsh.erp.service.JobAccess@current()"/>
+        <if test="job != null">
+            <if test="job.restrictCreators">
+                and dh.creator in
+                <foreach collection="job.creators" item="cid" open="(" close=")" separator=",">#{cid}</foreach>
+            </if>
+            <if test="!job.enterprise">
+                <choose>
+                    <when test="job.depots.size() > 0">
+                        and exists (select 1 from jsh_depot_item pos
+                          where pos.header_id=dh.id and pos.tenant_id=dh.tenant_id and ifnull(pos.delete_flag,'0')!='1')
+                        and not exists (select 1 from jsh_depot_item denied
+                          where denied.header_id=dh.id and denied.tenant_id=dh.tenant_id and ifnull(denied.delete_flag,'0')!='1'
+                          and (denied.depot_id is null or denied.depot_id not in
+                            <foreach collection="job.depots" item="origin" open="(" close=")" separator=",">#{origin}</foreach>
+                            or (denied.another_depot_id is not null and denied.another_depot_id not in
+                            <foreach collection="job.receivers" item="dest" open="(" close=")" separator=",">#{dest}</foreach>)))
+                    </when>
+                    <otherwise>and 1=0</otherwise>
+                </choose>
+            </if>
+        </if>
+    </sql>
+
     <select id="selectByConditionDepotHead" parameterType="com.jsh.erp.datasource.entities.DepotHeadExample" resultMap="ResultMapEx">
         select jdh.*, s.supplier OrganName, u.username userName, a.name AccountName
         from (select dh.id
@@ -71,6 +96,7 @@
         left join jsh_material m on di.material_id = m.id and ifnull(m.delete_flag,'0') !='1'
         left join jsh_material_extend me on di.material_extend_id = me.id and ifnull(me.delete_flag,'0') !='1'
         where 1=1
+        <include refid="permittedJobBill"/>
         <if test="type != null">
             and dh.type=#{type}
         </if>
@@ -221,6 +247,7 @@
         left join jsh_supplier s on s.id=dh.organ_id and ifnull(s.delete_Flag,'0') !='1'
         left join (select id,name as dName,delete_Flag from jsh_depot ) d on d.id=di.depot_id and ifnull(d.delete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
+        <include refid="permittedJobBill"/>
         <if test="oId != null">
             and dh.organ_id = #{oId}
         </if>
@@ -303,6 +330,7 @@
         left join jsh_supplier s on s.id=dh.organ_id and ifnull(s.delete_Flag,'0') !='1'
         left join (select id,name as dName,delete_Flag from jsh_depot) d on d.id=di.depot_id and ifnull(d.delete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
+        <include refid="permittedJobBill"/>
         <if test="oId != null">
             and dh.organ_id = #{oId}
         </if>
@@ -371,6 +399,7 @@
         left join jsh_supplier s on s.id=dh.organ_id and ifnull(s.delete_Flag,'0') !='1'
         left join (select id,name as dName,delete_Flag from jsh_depot ) d on d.id=di.depot_id and ifnull(d.delete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
+        <include refid="permittedJobBill"/>
         <if test="oId != null">
             and dh.organ_id = #{oId}
         </if>
@@ -442,6 +471,7 @@
         left join jsh_material_extend me on me.material_id=m.id and ifnull(me.delete_Flag,'0') !='1'
         left join jsh_material_category mc on m.category_id=mc.Id and ifnull(mc.delete_flag,'0') !='1'
         where me.default_flag=1
+        <include refid="permittedJobBill"/>
         and (dh.type=#{type} or dh.sub_type='调拨') and dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <if test="oId != null">
             and dh.organ_id = #{oId}
@@ -525,6 +555,7 @@
         left join jsh_material m on m.id=di.material_id and ifnull(m.delete_flag,'0') !='1'
         left join jsh_material_extend me on me.material_id=m.id and ifnull(me.delete_flag,'0') !='1'
         where me.default_flag=1
+        <include refid="permittedJobBill"/>
         and (dh.type=#{type} or dh.sub_type='调拨') and dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <if test="oId != null">
             and dh.organ_id = #{oId}
@@ -595,6 +626,7 @@
         left join jsh_material_extend me on me.material_id=m.id and ifnull(me.delete_Flag,'0') !='1'
         left join jsh_material_category mc on m.category_id=mc.Id and ifnull(mc.delete_flag,'0') !='1'
         where me.default_flag=1
+        <include refid="permittedJobBill"/>
         and (dh.type=#{type} or dh.sub_type='调拨') and dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <if test="oId != null">
             and dh.organ_id = #{oId}
@@ -667,6 +699,7 @@
         <!-- 调出仓库名查询 -->
         left join (select id as aid,name as sname,delete_Flag as adelete_Flag from jsh_depot ) ddd on ddd.aid=di.another_depot_id and ifnull(ddd.adelete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
+        <include refid="permittedJobBill"/>
         <if test="depotFList.size()>0">
             and di.depot_id in
             <foreach collection="depotFList" item="item" index="index" separator="," open="(" close=")">
@@ -737,6 +770,7 @@
         left join jsh_material_extend me on me.id=di.material_extend_id and ifnull(me.delete_Flag,'0') !='1'
         left join (select id,name as dName,delete_Flag from jsh_depot) d on d.id=di.depot_id and ifnull(d.delete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
+        <include refid="permittedJobBill"/>
         <if test="depotFList.size()>0">
             and di.depot_id in
             <foreach collection="depotFList" item="item" index="index" separator="," open="(" close=")">
@@ -795,6 +829,7 @@
         <!-- 调出仓库名查询 -->
         left join (select id as aid,name as sname,delete_Flag as adelete_Flag from jsh_depot ) ddd on ddd.aid=di.another_depot_id and ifnull(ddd.adelete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
+        <include refid="permittedJobBill"/>
         <if test="depotFList.size()>0">
             and di.depot_id in
             <foreach collection="depotFList" item="item" index="index" separator="," open="(" close=")">
@@ -1095,6 +1130,7 @@
         left join jsh_supplier s on dh.organ_id=s.id and ifnull(s.delete_Flag,'0') !='1'
         left join jsh_account a on dh.account_id=a.id and ifnull(a.delete_Flag,'0') !='1'
         where 1=1
+        <include refid="permittedJobBill"/>
         <if test="number != null">
             and dh.number=#{number}
         </if>
@@ -1182,6 +1218,7 @@
         left join jsh_depot_item di on dh.id = di.header_id and ifnull(di.delete_flag,'0') !='1'
         left join jsh_material m on di.material_id = m.id and ifnull(m.delete_flag,'0') !='1'
         where 1=1
+        <include refid="permittedJobBill"/>
         and (dh.type='入库' or dh.type='出库')
         and (dh.sub_type='采购' or dh.sub_type='销售' or dh.sub_type='采购退货' or dh.sub_type='销售退货')
         <if test="organId != null">
@@ -1236,6 +1273,7 @@
         left join jsh_depot_item di on dh.id = di.header_id and ifnull(di.delete_flag,'0') !='1'
         left join jsh_material m on di.material_id = m.id and ifnull(m.delete_flag,'0') !='1'
         where 1=1
+        <include refid="permittedJobBill"/>
         and (dh.type='入库' or dh.type='出库')
         and (dh.sub_type='采购' or dh.sub_type='销售' or dh.sub_type='采购退货' or dh.sub_type='销售退货')
         <if test="organId != null">
@@ -1320,6 +1358,7 @@
         left join jsh_material m on di.material_id = m.id and ifnull(m.delete_flag,'0') !='1'
         left join jsh_material_extend me on di.material_extend_id = me.id and ifnull(me.delete_flag,'0') !='1'
         where 1=1
+        <include refid="permittedJobBill"/>
         <if test="type != null">
             and dh.type=#{type}
         </if>
@@ -1388,6 +1427,7 @@
         left join jsh_material m on di.material_id = m.Id and ifnull(m.delete_Flag,'0') !='1'
         left join jsh_material_extend me on di.material_extend_id = me.id and ifnull(me.delete_flag,'0') !='1'
         WHERE 1=1
+        <include refid="permittedJobBill"/>
         <if test="type != null">
             and dh.type=#{type}
         </if>

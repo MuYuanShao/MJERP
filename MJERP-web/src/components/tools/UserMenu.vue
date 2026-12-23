@@ -27,6 +27,7 @@
     <!-- update-end author:sunjianlei date:20200219 for: 菜单搜索改为动态组件，在手机端呈现出弹出框 -->
     <!-- update-end author:sunjianlei date:20191220 for: 解决全局样式冲突的问题 -->
     <!-- update_end  author:zhaoxin date:20191129 for: 做头部菜单栏导航 -->
+    <job-switcher />
     <header-notice class="action"/>
     <a-dropdown>
       <span v-if="isDesktop()" class="action ant-dropdown-link user-dropdown-menu">
@@ -57,6 +58,7 @@
 </template>
 
 <script>
+  import JobSwitcher from './JobSwitcher'
   import HeaderNotice from './HeaderNotice'
   import UserPassword from './UserPassword'
   import SettingDrawer from "@/components/setting/SettingDrawer";
@@ -77,6 +79,7 @@
       }
     },
     components: {
+      JobSwitcher,
       HeaderNotice,
       UserPassword,
       DepartSelect,

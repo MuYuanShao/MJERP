@@ -256,6 +256,7 @@ public class AccountHeadService {
         List<Long> ids = StringUtil.strToLongList(accountHeadIds);
         for(Long id: ids) {
             AccountHead accountHead = getAccountHead(id);
+            if (JobAccess.current() != null) JobAccess.current().requireApprover(accountHead.getCreator());
             if("0".equals(status)){
                 //进行反审核操作
                 if("1".equals(accountHead.getStatus())) {
@@ -298,6 +299,11 @@ public class AccountHeadService {
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public void addAccountHeadAndDetail(String beanJson, String rows, HttpServletRequest request) throws Exception {
         AccountHead accountHead = JSONObject.parseObject(beanJson, AccountHead.class);
+        if (JobAccess.current() != null) {
+            JobAccess.current().requirePaymentDraft(accountHead.getStatus());
+            accountHead.setTenantId(null);
+            accountHead.setId(null);
+        }
         //校验单号是否重复
         if(checkIsBillNoExist(0L, accountHead.getBillNo())>0) {
             throw new BusinessRunTimeException(ExceptionConstants.ACCOUNT_HEAD_BILL_NO_EXIST_CODE,
@@ -348,6 +354,13 @@ public class AccountHeadService {
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public void updateAccountHeadAndDetail(String beanJson, String rows, HttpServletRequest request) throws Exception {
         AccountHead accountHead = JSONObject.parseObject(beanJson, AccountHead.class);
+        if (JobAccess.current() != null) {
+            JobAccess.current().requirePaymentDraft(accountHead.getStatus());
+            AccountHead original = getAccountHead(accountHead.getId());
+            JobAccess.require(original != null && "0".equals(original.getStatus()));
+            accountHead.setTenantId(null);
+            accountHead.setCreator(original.getCreator());
+        }
         //校验单号是否重复
         if(checkIsBillNoExist(accountHead.getId(), accountHead.getBillNo())>0) {
             throw new BusinessRunTimeException(ExceptionConstants.ACCOUNT_HEAD_BILL_NO_EXIST_CODE,

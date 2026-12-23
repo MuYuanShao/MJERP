@@ -845,6 +845,16 @@
         left join jsh_material_extend me on me.material_id=mcs.material_id and ifnull(me.delete_Flag,'0') !='1'
         left join jsh_depot d on mcs.depot_id=d.id and ifnull(d.delete_flag,'0') !='1'
         where me.default_flag=1 and ifnull(mcs.current_number,0)!=0
+        <bind name="job" value="@com.jsh.erp.service.JobAccess@current()"/>
+        <if test="job != null">
+            <choose>
+                <when test="job.depots.size() > 0">
+                    and mcs.depot_id in
+                    <foreach collection="job.depots" item="jid" open="(" close=")" separator=",">#{jid}</foreach>
+                </when>
+                <otherwise>and 1=0</otherwise>
+            </choose>
+        </if>
         and mcs.material_id=#{mId}
         <if test="depotIdArray != null and depotIdArray.length>0">
             and mcs.depot_id in (

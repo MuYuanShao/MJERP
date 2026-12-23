@@ -3,7 +3,7 @@ import axios from 'axios'
 import store from '@/store'
 import { VueAxios } from './axios'
 import {Modal, notification} from 'ant-design-vue'
-import { ACCESS_TOKEN } from "@/store/mutation-types"
+import { ACCESS_TOKEN, USER_ID } from "@/store/mutation-types"
 
 /**
  * 【指定 axios的 baseURL】
@@ -73,6 +73,8 @@ const err = (error) => {
 service.interceptors.request.use(config => {
   const token = Vue.ls.get(ACCESS_TOKEN)
   if (token) {
+    const job = sessionStorage.getItem('mjerp.job.' + Vue.ls.get(USER_ID))
+    if (job) config.headers['X-Job-Id'] = job
     config.headers[ 'X-Access-Token' ] = token // 让每个请求携带自定义 token 请根据实际情况自行修改
   }
   return config
