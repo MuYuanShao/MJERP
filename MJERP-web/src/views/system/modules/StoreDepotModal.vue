@@ -1,45 +1,56 @@
 <template>
-  <a-modal title="门店与仓库" :visible="visible" :width="720" :footer="null"
+  <a-modal title="组织层级与仓库归属" :visible="visible" :width="920" :footer="null"
            :maskClosable="false" @cancel="close">
     <a-spin :spinning="busy">
-      <a-alert type="info" show-icon message="仅显示已授权的启用仓库。首次绑定不会转移库存或修改历史单据，请勿将核算总仓绑定到门店。" />
-      <a-form layout="vertical" class="store-form" @submit.prevent="confirmBinding">
-        <a-form-item label="所属门店">
-          <a-select v-model="storeId" @change="depotIds = []">
-            <a-select-option :value="0">新建门店</a-select-option>
-            <a-select-option v-for="store in stores" :key="store.id" :value="store.id">
-              {{ store.code }} · {{ store.name }}
-            </a-select-option>
-          </a-select>
-        </a-form-item>
-        <a-row v-if="!storeId" :gutter="12">
-          <a-col :span="9"><a-form-item label="门店编码">
-            <a-input v-model.trim="code" :maxLength="32" placeholder="例如 MD0001" />
-          </a-form-item></a-col>
-          <a-col :span="15"><a-form-item label="门店名称">
-            <a-input v-model.trim="name" :maxLength="64" placeholder="请输入门店名称" />
-          </a-form-item></a-col>
-        </a-row>
-        <a-form-item label="未归属仓库">
-          <a-select mode="multiple" v-model="depotIds" optionFilterProp="title" placeholder="选择一个或多个仓库">
-            <a-select-option v-for="d in available" :key="d.id" :value="d.id" :title="d.depotName">
-              {{ d.depotName }}
-            </a-select-option>
-          </a-select>
-        </a-form-item>
-        <a-button type="primary" html-type="submit" :disabled="busy || !depotIds.length">
-          {{ storeId ? '追加仓库' : '创建并绑定' }}
-        </a-button>
-      </a-form>
-      <a-table rowKey="id" size="small" :dataSource="stores" :pagination="{ pageSize: 5 }">
-        <a-table-column title="门店编码" dataIndex="code" />
-        <a-table-column title="门店名称" dataIndex="name" />
-        <a-table-column title="已绑定仓库" key="depots">
-          <template slot-scope="text, store">
-            {{ depots.filter(d => d.storeId === store.id).map(d => d.depotName).join('、') || '暂无可见仓库' }}
-          </template>
-        </a-table-column>
-      </a-table>
+      <a-alert v-if="!ready" type="info" message="正在读取组织数据。如未加载成功，请核对迁移脚本后重新打开。" />
+      <a-row v-else :gutter="24">
+        <a-col :md="9" :xs="24">
+          <h3>当前组织层级</h3>
+          <div class="hierarchy">
+            <a-tree :key="revision" :treeData="tree" :selectable="false" defaultExpandAll />
+          </div>
+          <p class="note">仅列出有权查看且已启用的实物仓库。未归属 {{ available.length }} 个。</p>
+        </a-col>
+        <a-col :md="15" :xs="24">
+          <a-tabs :activeKey="mode" @change="switchMode">
+            <a-tab-pane key="bind" tab="门店与仓库" />
+            <a-tab-pane key="region" tab="新增区域" />
+            <a-tab-pane key="move" tab="调整层级" />
+            <a-tab-pane key="physical" tab="总部实物仓" />
+            <a-tab-pane key="accounting" tab="核算总仓" />
+          </a-tabs>
+          <a-alert :message="tips[mode]" type="info" show-icon />
+          <a-form layout="vertical" @submit.prevent="confirm">
+            <a-form-item v-if="mode === 'bind' || mode === 'move'" label="门店">
+              <a-select v-model="storeId" placeholder="请选择门店" @change="selectStore">
+                <a-select-option v-if="mode === 'bind'" :value="0">新建门店</a-select-option>
+                <a-select-option v-for="s in stores" :key="s.id" :value="s.id">{{ s.code }} · {{ s.name }}</a-select-option>
+              </a-select>
+            </a-form-item>
+            <a-form-item v-if="mode === 'move' || (mode === 'bind' && !storeId)" label="上级组织">
+              <a-select v-model="regionId">
+                <a-select-option :value="0">总部直属</a-select-option>
+                <a-select-option v-for="r in regions" :key="r.id" :value="r.id">{{ r.code }} · {{ r.name }}</a-select-option>
+              </a-select>
+            </a-form-item>
+            <a-form-item v-if="profile" label="编码">
+              <a-input v-model.trim="code" :maxLength="32" placeholder="同一企业内唯一" />
+            </a-form-item>
+            <a-form-item v-if="profile || (mode === 'accounting' && !accounting.length)" label="名称">
+              <a-input v-model.trim="name" :maxLength="profile ? 64 : 20" />
+            </a-form-item>
+            <a-form-item v-if="mode === 'physical' || mode === 'bind'" label="未归属实物仓库">
+              <a-select mode="multiple" v-model="depotIds" optionFilterProp="title" placeholder="选择一个或多个仓库">
+                <a-select-option v-for="d in available" :key="d.id" :value="d.id" :title="d.depotName">
+                  {{ d.depotName }}
+                </a-select-option>
+              </a-select>
+            </a-form-item>
+            <p v-if="mode === 'accounting' && accounting.length">已设置核算总仓 · {{ accounting[0].name }}</p>
+            <a-button v-else type="primary" html-type="submit" :disabled="busy || !valid">{{ action }}</a-button>
+          </a-form>
+        </a-col>
+      </a-row>
     </a-spin>
   </a-modal>
 </template>
@@ -48,52 +59,92 @@ import { getAction, postAction } from '@api/manage'
 export default {
   name: 'StoreDepotModal',
   data () {
-    return { visible: false, busy: false, storeId: 0, code: '', name: '', depotIds: [], stores: [], depots: [] }
+    return {
+      visible: false, busy: false, ready: false, revision: 0, mode: 'bind', storeId: 0, regionId: 0,
+      code: '', name: '', depotIds: [], stores: [], depots: [], regions: [], accounting: [],
+      tips: {
+        bind: '新门店可直属总部或归入区域。绑定实物仓后不能直接改绑，不转移库存。',
+        region: '区域仅管理门店，未设区域时门店可由总部直接管理。',
+        move: '调整门店上级组织，不改变仓库、库存和原始单据。',
+        physical: '总部实物仓用于真实收发货，不能同时绑定门店。',
+        accounting: '每个企业单独新建一个核算总仓，预留给系统过账，不参与手工收发货。'
+      }
+    }
   },
   computed: {
-    available () { return this.depots.filter(d => !d.storeId) }
+    available () { return this.depots.filter(d => d.purpose === 'UNASSIGNED') },
+    profile () { return this.mode === 'region' || (this.mode === 'bind' && !this.storeId) },
+    action () {
+      return { bind: this.storeId ? '追加仓库' : '创建并绑定', region: '新增区域', move: '调整层级',
+        physical: '指定总部实物仓', accounting: '创建核算总仓' }[this.mode]
+    },
+    valid () {
+      if (this.profile && (!this.code || !this.name)) return false
+      if (this.mode === 'accounting') return this.name && !this.accounting.length
+      if (this.mode === 'move') return !!this.storeId
+      return this.mode === 'region' || this.depotIds.length > 0
+    },
+    tree () {
+      const warehouse = d => ({ key: 'd' + d.id, title: d.depotName })
+      const stores = id => this.stores.filter(s => (s.regionId || 0) === id).map(s => ({
+        key: 's' + s.id, title: '门店 · ' + s.name + ' (' + s.code + ')',
+        children: this.depots.filter(d => d.storeId === s.id).map(warehouse)
+      }))
+      return [{ key: 'hq', title: '总部', children: [
+        ...this.accounting.map(d => ({ key: 'a' + d.id, title: '核算总仓 · ' + d.name })),
+        { key: 'physical', title: '总部实物仓', children: this.depots.filter(d => d.purpose === 'HQ_PHYSICAL').map(warehouse) },
+        ...this.regions.map(r => ({ key: 'r' + r.id, title: '区域 · ' + r.name + ' (' + r.code + ')', children: stores(r.id) })),
+        ...stores(0)
+      ] }]
+    }
   },
   methods: {
-    open () {
-      this.visible = true
-      this.storeId = 0
-      this.code = this.name = ''
-      this.stores = this.depots = []
-      this.load()
-    },
+    open () { this.visible = true; this.switchMode('bind'); this.load() },
     close () { if (!this.busy) this.visible = false },
+    switchMode (mode) {
+      this.mode = mode
+      this.storeId = mode === 'move' ? undefined : 0
+      this.regionId = 0
+      this.code = this.name = ''
+      this.depotIds = []
+    },
+    selectStore (id) {
+      const store = this.stores.find(s => s.id === id)
+      this.regionId = (store && store.regionId) || 0
+      this.depotIds = []
+    },
     async load () {
       this.busy = true
-      this.depotIds = []
+      this.ready = false
       try {
         const res = await getAction('/storeDepot/options', {})
-        if (res.code !== 200) return this.$message.error(res.data || '门店加载失败')
-        this.stores = res.data.stores
-        this.depots = res.data.depots
+        if (res.code !== 200) return this.$message.error('无法加载组织数据')
+        const { stores, depots, regions, accounting } = res.data
+        Object.assign(this, { stores, depots, regions, accounting, ready: true })
+        this.revision++
       } catch (e) {
-        this.$message.error('无法加载门店，请检查服务及门店数据表')
+        this.$message.error('无法加载组织数据，请检查服务及迁移状态')
       } finally { this.busy = false }
     },
-    confirmBinding () {
-      if (this.busy || !this.depotIds.length) return
-      if (!this.storeId && (!this.code || !this.name)) return this.$message.warning('请填写门店编码和名称')
+    confirm () {
+      if (this.busy || !this.valid) return
       const store = this.stores.find(s => s.id === this.storeId)
-      const names = this.available.filter(d => this.depotIds.includes(d.id)).map(d => d.depotName)
-      const payload = { storeId: this.storeId || null, code: this.code, name: this.name, depotIds: this.depotIds.slice() }
-      this.$confirm({
-        title: '确认仓库归属',
-        content: '将 ' + names.join('、') + ' 绑定至 ' + (store ? store.name : this.name) + '。此处不支持直接改绑。',
-        onOk: () => this.save(payload)
-      })
+      const region = this.regions.find(r => r.id === this.regionId)
+      const labels = this.available.filter(d => this.depotIds.includes(d.id)).map(d => d.depotName)
+      const path = ['总部', region && region.name, store ? store.name : this.name, ...labels].filter(Boolean)
+      const payload = { storeId: this.storeId || null, regionId: this.regionId || null,
+        code: this.code, name: this.name, depotIds: this.depotIds.slice() }
+      const mode = this.mode
+      this.$confirm({ title: this.action, content: path.join(' / '), onOk: () => this.save(mode, payload) })
     },
-    async save (payload) {
+    async save (mode, payload) {
       this.busy = true
       try {
-        const res = await postAction('/storeDepot/bind', payload)
-        if (res.code !== 200) return this.$message.error(res.data || '绑定失败')
-        this.storeId = res.data
-        this.code = this.name = ''
-        this.$message.success('门店仓库已绑定')
+        const res = await postAction('/storeDepot/' + mode, payload)
+        if (res.code !== 200) return this.$message.error(typeof res.data === 'string' ? res.data : '保存失败，请重新核对')
+        this.$message.success('已保存组织与仓库设置')
+        this.$emit('ok')
+        this.switchMode(mode)
         await this.load()
       } catch (e) {
         this.$message.error('未确认保存结果，请重新打开核对')
@@ -103,5 +154,7 @@ export default {
 }
 </script>
 <style scoped>
-.store-form { margin: 18px 0; }
+form { margin: 16px 0; }
+.hierarchy { max-height: 430px; overflow: auto; }
+.note { margin-top: 12px; color: #596779; }
 </style>

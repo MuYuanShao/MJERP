@@ -22,9 +22,47 @@ import javax.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
 
 @Service
 public class DepotService {
+    public static final int ACCOUNTING_TYPE = 90;
+
+    private void requirePhysical(Long id) throws Exception {
+        Depot depot = id == null ? null : getDepot(id);
+        if (depot == null || Integer.valueOf(ACCOUNTING_TYPE).equals(depot.getType())) {
+            throw new BusinessRunTimeException(400, "核算总仓或无效仓库不能用于该操作");
+        }
+    }
+
+    public void validateBillDepots(JSONArray rows) throws Exception {
+        Set<Long> allowed = new HashSet<>();
+        for (Object item : findDepotByCurrentUser()) {
+            allowed.add(((JSONObject) item).getLong("id"));
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            JSONObject row = rows.getJSONObject(i);
+            for (String key : new String[]{"depotId", "anotherDepotId"}) {
+                if (StringUtil.isExist(row.get(key)) && !allowed.contains(row.getLong(key))) {
+                    throw new BusinessRunTimeException(403, "请选择已授权且启用的实物仓库");
+                }
+            }
+        }
+    }
+
+    public void validateInitialStock(JSONObject input) throws Exception {
+        JSONArray stock = input.getJSONArray("stock");
+        if (stock == null || stock.isEmpty()) return;
+        Set<Long> valid = new HashSet<>();
+        for (Depot depot : getAllList()) valid.add(depot.getId());
+        for (int i = 0; i < stock.size(); i++) {
+            Long id = stock.getJSONObject(i).getLong("id");
+            if (id != null && !valid.contains(id)) {
+                throw new BusinessRunTimeException(400, "期初库存只能设置在启用的实物仓");
+            }
+        }
+    }
     private Logger logger = LoggerFactory.getLogger(DepotService.class);
 
     @Resource
@@ -65,7 +103,7 @@ public class DepotService {
 
     public List<Depot> getDepot()throws Exception {
         DepotExample example = new DepotExample();
-        example.createCriteria().andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
+        example.createCriteria().andTypeEqualTo(0).andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
         List<Depot> list=null;
         try{
             list=depotMapper.selectByExample(example);
@@ -77,7 +115,7 @@ public class DepotService {
 
     public List<Depot> getAllList()throws Exception {
         DepotExample example = new DepotExample();
-        example.createCriteria().andEnabledEqualTo(true).andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
+        example.createCriteria().andTypeEqualTo(0).andEnabledEqualTo(true).andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
         example.setOrderByClause("sort asc, id desc");
         List<Depot> list=null;
         try{
@@ -105,6 +143,7 @@ public class DepotService {
         int result=0;
         try{
             depot.setType(0);
+            depot.setTenantId(null);
             List<Depot> depotList = getDepot();
             if(depotList.size() == 0) {
                 depot.setIsDefault(true);
@@ -144,6 +183,9 @@ public class DepotService {
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int updateDepot(JSONObject obj, HttpServletRequest request) throws Exception{
         Depot depot = JSONObject.parseObject(obj.toJSONString(), Depot.class);
+        requirePhysical(depot.getId());
+        depot.setType(null);
+        depot.setTenantId(null);
         int result=0;
         try{
             result= depotMapper.updateByPrimaryKeySelective(depot);
@@ -167,6 +209,7 @@ public class DepotService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int batchDeleteDepotByIds(String ids)throws Exception {
+        for (Long id : StringUtil.strToLongList(ids)) requirePhysical(id);
         int result=0;
         String [] idArray=ids.split(",");
         //校验单据子表	jsh_depot_item
@@ -230,6 +273,7 @@ public class DepotService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int updateIsDefault(Long depotId) throws Exception{
+        requirePhysical(depotId);
         int result=0;
         try{
             //全部取消默认
@@ -374,6 +418,7 @@ public class DepotService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int batchSetStatus(Boolean status, String ids)throws Exception {
+        for (Long id : StringUtil.strToLongList(ids)) requirePhysical(id);
         logService.insertLog("仓库",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ENABLED).toString(),
                 ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());

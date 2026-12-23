@@ -113,6 +113,7 @@ public class DepotItemService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int insertDepotItem(JSONObject obj, HttpServletRequest request)throws Exception {
+        depotService.validateBillDepots(new JSONArray(Collections.<Object>singletonList(obj)));
         DepotItem depotItem = JSONObject.parseObject(obj.toJSONString(), DepotItem.class);
         int result =0;
         try{
@@ -125,6 +126,7 @@ public class DepotItemService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int updateDepotItem(JSONObject obj, HttpServletRequest request)throws Exception {
+        depotService.validateBillDepots(new JSONArray(Collections.<Object>singletonList(obj)));
         DepotItem depotItem = JSONObject.parseObject(obj.toJSONString(), DepotItem.class);
         int result =0;
         try{
@@ -227,6 +229,7 @@ public class DepotItemService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int insertDepotItemWithObj(DepotItem depotItem)throws Exception {
+        depotService.validateBillDepots(new JSONArray(Collections.<Object>singletonList(depotItem)));
         int result =0;
         try{
             result = depotItemMapper.insertSelective(depotItem);
@@ -238,6 +241,7 @@ public class DepotItemService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int updateDepotItemWithObj(DepotItem depotItem)throws Exception {
+        depotService.validateBillDepots(new JSONArray(Collections.<Object>singletonList(depotItem)));
         int result =0;
         try{
             result = depotItemMapper.updateByPrimaryKeySelective(depotItem);
@@ -408,11 +412,12 @@ public class DepotItemService {
     public void saveDetials(String rows, Long headerId, String actionType, DepotHead preDepotHead, HttpServletRequest request) throws Exception{
         //查询单据主表信息
         DepotHead depotHead =depotHeadMapper.selectByPrimaryKey(headerId);
+        JSONArray rowArr = JSONArray.parseArray(rows);
+        if (rowArr != null && !rowArr.isEmpty()) depotService.validateBillDepots(rowArr);
         //删除序列号和回收序列号
         deleteOrCancelSerialNumber(actionType, depotHead, headerId);
         //删除单据的明细
         deleteDepotItemHeadId(headerId);
-        JSONArray rowArr = JSONArray.parseArray(rows);
         if (null != rowArr && rowArr.size()>0) {
             //针对组装单、拆卸单校验是否存在组合件和普通子件
             checkAssembleWithMaterialType(rowArr, depotHead.getSubType());

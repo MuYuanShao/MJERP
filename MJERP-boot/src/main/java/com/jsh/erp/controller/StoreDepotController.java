@@ -24,11 +24,35 @@ public class StoreDepotController {
         return response(200, service.bind(input));
     }
 
+    @PostMapping("/region")
+    public BaseResponseInfo region(@RequestBody StoreDepotService.Binding input) throws Exception {
+        service.createRegion(input);
+        return response(200, true);
+    }
+
+    @PostMapping("/move")
+    public BaseResponseInfo move(@RequestBody StoreDepotService.Binding input) throws Exception {
+        service.moveStore(input);
+        return response(200, true);
+    }
+
+    @PostMapping("/physical")
+    public BaseResponseInfo physical(@RequestBody StoreDepotService.Binding input) throws Exception {
+        service.bindHeadOffice(input);
+        return response(200, true);
+    }
+
+    @PostMapping("/accounting")
+    public BaseResponseInfo accounting(@RequestBody StoreDepotService.Binding input) throws Exception {
+        service.createAccounting(input);
+        return response(200, true);
+    }
+
     @ExceptionHandler({SecurityException.class, IllegalArgumentException.class, DuplicateKeyException.class})
     public BaseResponseInfo reject(RuntimeException ex) {
-        if (ex instanceof DuplicateKeyException) return response(409, "门店编码重复或仓库已有归属，请刷新核对");
+        if (ex instanceof DuplicateKeyException) return response(409, "编码或仓名重复、仓库已有归属或已设核算总仓，请刷新核对");
         if (ex instanceof SecurityException) return response(403, ex.getMessage());
-        return response(400, "门店信息或仓库选择无效，请刷新核对");
+        return response(400, "区域、门店信息或仓库选择无效，请刷新核对");
     }
 
     private BaseResponseInfo response(int code, Object data) {

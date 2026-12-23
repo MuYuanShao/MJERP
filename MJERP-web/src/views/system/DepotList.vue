@@ -33,9 +33,9 @@
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="batchDel" icon="delete">删除</a-button>
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="batchSetStatus(true)" icon="check-square">启用</a-button>
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="batchSetStatus(false)" icon="close-square">禁用</a-button>
-          <a-button v-if="isTenantOwner && btnEnableList.indexOf(1)>-1" @click="$refs.stores.open()" icon="shop">门店与仓库</a-button>
+          <a-button v-if="isTenantOwner && btnEnableList.indexOf(1)>-1" @click="$refs.stores.open()" icon="shop">组织与仓库</a-button>
         </div>
-        <store-depot-modal v-if="isTenantOwner" ref="stores" />
+        <store-depot-modal v-if="isTenantOwner" ref="stores" @ok="loadData()" />
         <!-- table区域-begin -->
         <div>
           <a-table
@@ -51,17 +51,20 @@
             :rowSelection="{selectedRowKeys: selectedRowKeys, onChange: onSelectChange}"
             @change="handleTableChange">
             <span slot="action" slot-scope="text, record">
-              <a v-if="btnEnableList.indexOf(1)>-1 && depotFlag === '1'" @click="btnSetUser(record)">分配用户</a>
-              <a-divider v-if="btnEnableList.indexOf(1)>-1 && depotFlag === '1'" type="vertical" />
-              <a-popconfirm v-if="btnEnableList.indexOf(1)>-1" title="确定设为默认吗?" @confirm="() => handleSetDefault(record.id)">
-                <a>设为默认</a>
-              </a-popconfirm>
-              <a-divider v-if="btnEnableList.indexOf(1)>-1" type="vertical" />
-              <a @click="handleEdit(record)">编辑</a>
-              <a-divider v-if="btnEnableList.indexOf(1)>-1" type="vertical" />
-              <a-popconfirm v-if="btnEnableList.indexOf(1)>-1" title="确定删除吗?" @confirm="() => handleDelete(record.id)">
-                <a>删除</a>
-              </a-popconfirm>
+              <a-tag v-if="record.type === 90" color="blue">系统过账专用</a-tag>
+              <template v-else>
+                <a v-if="btnEnableList.indexOf(1)>-1 && depotFlag === '1'" @click="btnSetUser(record)">分配用户</a>
+                <a-divider v-if="btnEnableList.indexOf(1)>-1 && depotFlag === '1'" type="vertical" />
+                <a-popconfirm v-if="btnEnableList.indexOf(1)>-1" title="确定设为默认吗?" @confirm="() => handleSetDefault(record.id)">
+                  <a>设为默认</a>
+                </a-popconfirm>
+                <a-divider v-if="btnEnableList.indexOf(1)>-1" type="vertical" />
+                <a @click="handleEdit(record)">编辑</a>
+                <a-divider v-if="btnEnableList.indexOf(1)>-1" type="vertical" />
+                <a-popconfirm v-if="btnEnableList.indexOf(1)>-1" title="确定删除吗?" @confirm="() => handleDelete(record.id)">
+                  <a>删除</a>
+                </a-popconfirm>
+              </template>
             </span>
             <!-- 状态渲染模板 -->
             <template slot="customRenderEnabledFlag" slot-scope="enabled">
@@ -139,6 +142,7 @@
             width: 200,
             scopedSlots: { customRender: 'action' },
           },
+          {title: '用途', dataIndex: 'type', width: 100, customRender: value => value === 90 ? '核算总仓' : '实物仓'},
           {title: '仓库名称', dataIndex: 'name', width: 200},
           {title: '仓库地址', dataIndex: 'address', width: 200},
           {title: '仓储费', dataIndex: 'warehousing', width: 80},

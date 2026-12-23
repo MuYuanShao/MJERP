@@ -159,6 +159,7 @@ public class MaterialService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int insertMaterial(JSONObject obj, HttpServletRequest request)throws Exception {
+        depotService.validateInitialStock(obj);
         Material m = JSONObject.parseObject(obj.toJSONString(), Material.class);
         m.setEnabled(true);
         //构造多属性数组字符串
@@ -204,6 +205,7 @@ public class MaterialService {
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int updateMaterial(JSONObject obj, HttpServletRequest request) throws Exception{
+        depotService.validateInitialStock(obj);
         Material material = JSONObject.parseObject(obj.toJSONString(), Material.class);
         //构造多属性数组字符串
         material.setAttribute(parseAttributeBySku(obj));
