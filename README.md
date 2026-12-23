@@ -41,8 +41,8 @@
 # 本地启动
 
 * 前端页面：http://localhost:3001
-* 后端接口：http://localhost:9999/jshERP-boot
+* 后端接口：http://localhost:9999/MJERP-boot
 * 一键启动：`pwsh -NoProfile -File .\start-all.ps1`，停止：`pwsh -NoProfile -File .\stop-all.ps1`
-* 数据库：MySQL，库名 `jsh_erp`，初始化脚本为 `jshERP-boot/docs/jsh_erp.sql`
+* 数据库：MySQL，库名 `jsh_erp`，初始化脚本为 `MJERP-boot/docs/jsh_erp.sql`
 * Redis：需在本地运行，连接信息见 `config/application.yml`
 * 默认账号：租户管理员 `jsh / 123456`，平台运维 `admin / 123456`

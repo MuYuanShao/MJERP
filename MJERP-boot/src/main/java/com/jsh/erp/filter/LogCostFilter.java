@@ -13,9 +13,9 @@ import java.io.IOException;
 
 @WebFilter(filterName = "LogCostFilter", urlPatterns = {"/*"},
         initParams = {@WebInitParam(name = "filterPath",
-                      value = "/jshERP-boot/platformConfig/getPlatform#/jshERP-boot/v2/api-docs#/jshERP-boot/webjars#" +
-                              "/jshERP-boot/systemConfig/static#/jshERP-boot/api/plugin/wechat/weChat/share#" +
-                              "/jshERP-boot/api/plugin/general-ledger/pdf/voucher#/jshERP-boot/api/plugin/tenant-statistics/tenantClean")})
+                      value = "/MJERP-boot/platformConfig/getPlatform#/MJERP-boot/v2/api-docs#/MJERP-boot/webjars#" +
+                              "/MJERP-boot/systemConfig/static#/MJERP-boot/api/plugin/wechat/weChat/share#" +
+                              "/MJERP-boot/api/plugin/general-ledger/pdf/voucher#/MJERP-boot/api/plugin/tenant-statistics/tenantClean")})
 public class LogCostFilter implements Filter {
 
     private static final String FILTER_PATH = "filterPath";
@@ -49,10 +49,10 @@ public class LogCostFilter implements Filter {
             chain.doFilter(request, response);
             return;
         }
-        if (requestUrl.equals("/jshERP-boot/doc.html") || requestUrl.equals("/jshERP-boot/user/login")
-                || requestUrl.equals("/jshERP-boot/user/register") || requestUrl.equals("/jshERP-boot/user/weixinLogin")
-                || requestUrl.equals("/jshERP-boot/user/weixinBind") || requestUrl.equals("/jshERP-boot/user/registerUser")
-                || requestUrl.equals("/jshERP-boot/user/randomImage")) {
+        if (requestUrl.equals("/MJERP-boot/doc.html") || requestUrl.equals("/MJERP-boot/user/login")
+                || requestUrl.equals("/MJERP-boot/user/register") || requestUrl.equals("/MJERP-boot/user/weixinLogin")
+                || requestUrl.equals("/MJERP-boot/user/weixinBind") || requestUrl.equals("/MJERP-boot/user/registerUser")
+                || requestUrl.equals("/MJERP-boot/user/randomImage")) {
             chain.doFilter(request, response);
             return;
         }
@@ -65,7 +65,7 @@ public class LogCostFilter implements Filter {
             }
         }
         servletResponse.setStatus(500);
-        if(!requestUrl.equals("/jshERP-boot/user/logout") && !requestUrl.equals("/jshERP-boot/function/findMenuByPNumber")) {
+        if(!requestUrl.equals("/MJERP-boot/user/logout") && !requestUrl.equals("/MJERP-boot/function/findMenuByPNumber")) {
             servletResponse.getWriter().write("loginOut");
         }
     }

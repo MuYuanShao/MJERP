@@ -6,7 +6,7 @@ server:
     session:
       timeout: 36000
     # 服务路径
-    context-path: /jshERP-boot
+    context-path: /MJERP-boot
   tomcat:
     # 文件上传临时路径
     basedir: /opt/tmp/tomcat

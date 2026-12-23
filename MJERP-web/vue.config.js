@@ -50,8 +50,8 @@ module.exports = {
     devServer: {
         port: Number(process.env.PORT) || 3000,
         proxy: {
-            '/jshERP-boot': {
-                target: 'http://localhost:9999', // 请求本地 需要jshERP-boot后台项目
+            '/MJERP-boot': {
+                target: 'http://localhost:9999', // 请求本地 需要MJERP-boot后台项目
                 ws: false,
                 changeOrigin: true
             }
