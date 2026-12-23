@@ -33,7 +33,9 @@
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="batchDel" icon="delete">删除</a-button>
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="batchSetStatus(true)" icon="check-square">启用</a-button>
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="batchSetStatus(false)" icon="close-square">禁用</a-button>
+          <a-button v-if="isTenantOwner && btnEnableList.indexOf(1)>-1" @click="$refs.stores.open()" icon="shop">门店与仓库</a-button>
         </div>
+        <store-depot-modal v-if="isTenantOwner" ref="stores" />
         <!-- table区域-begin -->
         <div>
           <a-table
@@ -82,6 +84,8 @@
 </template>
 <!-- BY cao_yu-li -->
 <script>
+  import StoreDepotModal from './modules/StoreDepotModal'
+  import { USER_INFO } from '@/store/mutation-types'
   import DepotModal from './modules/DepotModal'
   import DepotUserModal from './modules/DepotUserModal'
   import { JeecgListMixin } from '@/mixins/JeecgListMixin'
@@ -93,12 +97,15 @@
     name: "DepotList",
     mixins:[JeecgListMixin],
     components: {
+      StoreDepotModal,
       DepotModal,
       DepotUserModal,
       JDate
     },
     data () {
+      const user = Vue.ls.get(USER_INFO) || {}
       return {
+        isTenantOwner: !!user.tenantId && user.id === user.tenantId,
         labelCol: {
           span: 5
         },
