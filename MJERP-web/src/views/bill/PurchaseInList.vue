@@ -289,7 +289,7 @@
           offset: 1
         },
         // 默认索引
-        defDataIndex:['action','organName','number','materialsList','operTimeStr','userName','materialCount','totalPrice','totalTaxLastMoney',
+        defDataIndex:['action','organName','number','accountingDepotName','receiveDepotName','autoTransferNumber','materialsList','operTimeStr','userName','materialCount','totalPrice','totalTaxLastMoney',
           'changeAmount','debt','lastDebt','status'],
         // 默认列
         defColumns: [
@@ -307,6 +307,9 @@
               return text
             }
           },
+          { title: '核算总仓', dataIndex: 'accountingDepotName', width: 130, ellipsis:true},
+          { title: '收货仓', dataIndex: 'receiveDepotName', width: 130, ellipsis:true},
+          { title: '自动调拨单', dataIndex: 'autoTransferNumber', width: 150, ellipsis:true},
           { title: '关联订单', dataIndex: 'linkNumber',width:140},
           { title: '商品信息', dataIndex: 'materialsList',width:220, ellipsis:true},
           { title: '单据日期', dataIndex: 'operTimeStr',width:145},

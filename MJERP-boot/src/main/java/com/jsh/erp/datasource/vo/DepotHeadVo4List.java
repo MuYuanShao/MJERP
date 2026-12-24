@@ -267,4 +267,48 @@ public class DepotHeadVo4List extends DepotHead{
     public void setPhoneNum(String phoneNum) {
         this.phoneNum = phoneNum;
     }
+
+    /** Locked accounting depot (or source accounting depot for an auto transfer). */
+    private String accountingDepotName;
+
+    /** Receiving store depot (or target depot for an auto transfer). */
+    private String receiveDepotName;
+
+    /** Auto-generated transfer bill number linked to a store receipt purchase bill. */
+    private String autoTransferNumber;
+
+    /** Source purchase bill number for an auto-generated transfer bill. */
+    private String sourceBillNumber;
+
+    public String getAccountingDepotName() {
+        return accountingDepotName;
+    }
+
+    public void setAccountingDepotName(String accountingDepotName) {
+        this.accountingDepotName = accountingDepotName;
+    }
+
+    public String getReceiveDepotName() {
+        return receiveDepotName;
+    }
+
+    public void setReceiveDepotName(String receiveDepotName) {
+        this.receiveDepotName = receiveDepotName;
+    }
+
+    public String getAutoTransferNumber() {
+        return autoTransferNumber;
+    }
+
+    public void setAutoTransferNumber(String autoTransferNumber) {
+        this.autoTransferNumber = autoTransferNumber;
+    }
+
+    public String getSourceBillNumber() {
+        return sourceBillNumber;
+    }
+
+    public void setSourceBillNumber(String sourceBillNumber) {
+        this.sourceBillNumber = sourceBillNumber;
+    }
 }

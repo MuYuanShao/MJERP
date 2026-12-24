@@ -40,6 +40,8 @@ public class DepotItem {
 
     private Long anotherDepotId;
 
+    private Long receiveDepotId;
+
     private BigDecimal taxRate;
 
     private BigDecimal taxMoney;
@@ -178,6 +180,14 @@ public class DepotItem {
 
     public void setAnotherDepotId(Long anotherDepotId) {
         this.anotherDepotId = anotherDepotId;
+    }
+
+    public Long getReceiveDepotId() {
+        return receiveDepotId;
+    }
+
+    public void setReceiveDepotId(Long receiveDepotId) {
+        this.receiveDepotId = receiveDepotId;
     }
 
     public BigDecimal getTaxRate() {

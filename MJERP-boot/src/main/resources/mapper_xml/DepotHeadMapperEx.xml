@@ -74,10 +74,22 @@
                 <choose>
                     <when test="job.depots.size() > 0">
                         and exists (select 1 from jsh_depot_item pos
-                          where pos.header_id=dh.id and pos.tenant_id=dh.tenant_id and ifnull(pos.delete_flag,'0')!='1')
+                          where pos.header_id=dh.id and pos.tenant_id=dh.tenant_id and ifnull(pos.delete_flag,'0')!='1'
+                          and coalesce(
+                            case when dh.type='入库' and dh.sub_type='采购' then pos.receive_depot_id end,
+                            case when dh.type='出库' and dh.sub_type='调拨' and dh.source_header_id is not null then pos.another_depot_id end,
+                            pos.depot_id) in
+                            <foreach collection="job.depots" item="origin" open="(" close=")" separator=",">#{origin}</foreach>)
                         and not exists (select 1 from jsh_depot_item denied
                           where denied.header_id=dh.id and denied.tenant_id=dh.tenant_id and ifnull(denied.delete_flag,'0')!='1'
-                          and (denied.depot_id is null or denied.depot_id not in
+                          and (coalesce(
+                            case when dh.type='入库' and dh.sub_type='采购' then denied.receive_depot_id end,
+                            case when dh.type='出库' and dh.sub_type='调拨' and dh.source_header_id is not null then denied.another_depot_id end,
+                            denied.depot_id) is null
+                            or coalesce(
+                            case when dh.type='入库' and dh.sub_type='采购' then denied.receive_depot_id end,
+                            case when dh.type='出库' and dh.sub_type='调拨' and dh.source_header_id is not null then denied.another_depot_id end,
+                            denied.depot_id) not in
                             <foreach collection="job.depots" item="origin" open="(" close=")" separator=",">#{origin}</foreach>
                             or (denied.another_depot_id is not null and denied.another_depot_id not in
                             <foreach collection="job.receivers" item="dest" open="(" close=")" separator=",">#{dest}</foreach>)))
@@ -86,6 +98,10 @@
                 </choose>
             </if>
         </if>
+    </sql>
+
+    <sql id="excludeDraftStoreReceipt">
+        and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
     </sql>
 
     <select id="selectByConditionDepotHead" parameterType="com.jsh.erp.datasource.entities.DepotHeadExample" resultMap="ResultMapEx">
@@ -155,10 +171,16 @@
             and dh.creator=#{creator}
         </if>
         <if test="depotId != null">
-            and di.depot_id=#{depotId}
+            and coalesce(
+                case when dh.type='入库' and dh.sub_type='采购' then di.receive_depot_id end,
+                case when dh.type='出库' and dh.sub_type='调拨' and dh.source_header_id is not null then di.another_depot_id end,
+                di.depot_id)=#{depotId}
         </if>
         <if test="depotArray != null and depotArray !=''">
-            and di.depot_id in (
+            and coalesce(
+                case when dh.type='入库' and dh.sub_type='采购' then di.receive_depot_id end,
+                case when dh.type='出库' and dh.sub_type='调拨' and dh.source_header_id is not null then di.another_depot_id end,
+                di.depot_id) in (
             <foreach collection="depotArray" item="depotId" separator=",">
                 #{depotId}
             </foreach>
@@ -248,6 +270,7 @@
         left join (select id,name as dName,delete_Flag from jsh_depot ) d on d.id=di.depot_id and ifnull(d.delete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <include refid="permittedJobBill"/>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="oId != null">
             and dh.organ_id = #{oId}
         </if>
@@ -331,6 +354,7 @@
         left join (select id,name as dName,delete_Flag from jsh_depot) d on d.id=di.depot_id and ifnull(d.delete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <include refid="permittedJobBill"/>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="oId != null">
             and dh.organ_id = #{oId}
         </if>
@@ -400,6 +424,7 @@
         left join (select id,name as dName,delete_Flag from jsh_depot ) d on d.id=di.depot_id and ifnull(d.delete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <include refid="permittedJobBill"/>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="oId != null">
             and dh.organ_id = #{oId}
         </if>
@@ -472,6 +497,7 @@
         left join jsh_material_category mc on m.category_id=mc.Id and ifnull(mc.delete_flag,'0') !='1'
         where me.default_flag=1
         <include refid="permittedJobBill"/>
+        <include refid="excludeDraftStoreReceipt"/>
         and (dh.type=#{type} or dh.sub_type='调拨') and dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <if test="oId != null">
             and dh.organ_id = #{oId}
@@ -556,6 +582,7 @@
         left join jsh_material_extend me on me.material_id=m.id and ifnull(me.delete_flag,'0') !='1'
         where me.default_flag=1
         <include refid="permittedJobBill"/>
+        <include refid="excludeDraftStoreReceipt"/>
         and (dh.type=#{type} or dh.sub_type='调拨') and dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <if test="oId != null">
             and dh.organ_id = #{oId}
@@ -627,6 +654,7 @@
         left join jsh_material_category mc on m.category_id=mc.Id and ifnull(mc.delete_flag,'0') !='1'
         where me.default_flag=1
         <include refid="permittedJobBill"/>
+        <include refid="excludeDraftStoreReceipt"/>
         and (dh.type=#{type} or dh.sub_type='调拨') and dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <if test="oId != null">
             and dh.organ_id = #{oId}
@@ -700,6 +728,7 @@
         left join (select id as aid,name as sname,delete_Flag as adelete_Flag from jsh_depot ) ddd on ddd.aid=di.another_depot_id and ifnull(ddd.adelete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <include refid="permittedJobBill"/>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="depotFList.size()>0">
             and di.depot_id in
             <foreach collection="depotFList" item="item" index="index" separator="," open="(" close=")">
@@ -771,6 +800,7 @@
         left join (select id,name as dName,delete_Flag from jsh_depot) d on d.id=di.depot_id and ifnull(d.delete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <include refid="permittedJobBill"/>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="depotFList.size()>0">
             and di.depot_id in
             <foreach collection="depotFList" item="item" index="index" separator="," open="(" close=")">
@@ -830,6 +860,7 @@
         left join (select id as aid,name as sname,delete_Flag as adelete_Flag from jsh_depot ) ddd on ddd.aid=di.another_depot_id and ifnull(ddd.adelete_Flag,'0') !='1'
         where dh.oper_time >=#{beginTime} and dh.oper_time &lt;=#{endTime}
         <include refid="permittedJobBill"/>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="depotFList.size()>0">
             and di.depot_id in
             <foreach collection="depotFList" item="item" index="index" separator="," open="(" close=")">
@@ -888,6 +919,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{type} and dh.sub_type=#{subType}
             and dh.oper_time &lt;= #{beginTime}
             and ifnull(dh.delete_flag,'0') !='1') preDebtMoney,
@@ -896,6 +928,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{typeBack} and dh.sub_type=#{subTypeBack}
             and dh.oper_time &lt;= #{beginTime}
             and ifnull(dh.delete_flag,'0') !='1') preReturnDebtMoney,
@@ -916,6 +949,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{type} and dh.sub_type=#{subType}
             and dh.oper_time>#{beginTime} and dh.oper_time &lt;= #{endTime}
             and ifnull(dh.delete_flag,'0') !='1') debtMoney,
@@ -924,6 +958,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{typeBack} and dh.sub_type=#{subTypeBack}
             and dh.oper_time>#{beginTime} and dh.oper_time &lt;= #{endTime}
             and ifnull(dh.delete_flag,'0') !='1') returnDebtMoney,
@@ -975,6 +1010,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{type} and dh.sub_type=#{subType}
             and dh.oper_time &lt;= #{beginTime}
             and ifnull(dh.delete_flag,'0') !='1') preDebtMoney,
@@ -983,6 +1019,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{typeBack} and dh.sub_type=#{subTypeBack}
             and dh.oper_time &lt;= #{beginTime}
             and ifnull(dh.delete_flag,'0') !='1') preReturnDebtMoney,
@@ -1003,6 +1040,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{type} and dh.sub_type=#{subType}
             and dh.oper_time>#{beginTime} and dh.oper_time &lt;= #{endTime}
             and ifnull(dh.delete_flag,'0') !='1') debtMoney,
@@ -1011,6 +1049,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{typeBack} and dh.sub_type=#{subTypeBack}
             and dh.oper_time>#{beginTime} and dh.oper_time &lt;= #{endTime}
             and ifnull(dh.delete_flag,'0') !='1') returnDebtMoney,
@@ -1057,6 +1096,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{type} and dh.sub_type=#{subType}
             and dh.oper_time &lt;= #{beginTime}
             and ifnull(dh.delete_flag,'0') !='1') preDebtMoney,
@@ -1064,6 +1104,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{typeBack} and dh.sub_type=#{subTypeBack}
             and dh.oper_time &lt;= #{beginTime}
             and ifnull(dh.delete_flag,'0') !='1') preReturnDebtMoney,
@@ -1081,6 +1122,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{type} and dh.sub_type=#{subType}
             and dh.oper_time>#{beginTime} and dh.oper_time &lt;= #{endTime}
             and ifnull(dh.delete_flag,'0') !='1') debtMoney,
@@ -1088,6 +1130,7 @@
             ifnull(sum(dh.discount_last_money),0)+ifnull(sum(dh.other_money),0)-ifnull(sum(dh.deposit),0)-abs(ifnull(sum(dh.change_amount),0))
             from jsh_depot_head dh
             where dh.organ_id=s.id
+            and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
             and dh.type=#{typeBack} and dh.sub_type=#{subTypeBack}
             and dh.oper_time>#{beginTime} and dh.oper_time &lt;= #{endTime}
             and ifnull(dh.delete_flag,'0') !='1') returnDebtMoney,
@@ -1191,6 +1234,7 @@
         left join jsh_depot_item di on dh.id = di.header_id and ifnull(di.delete_flag,'0') !='1'
         where di.id is not null
         and (dh.type='入库' or dh.type='出库')
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="beginTime != null">
             and dh.oper_time >= #{beginTime}
         </if>
@@ -1219,6 +1263,7 @@
         left join jsh_material m on di.material_id = m.id and ifnull(m.delete_flag,'0') !='1'
         where 1=1
         <include refid="permittedJobBill"/>
+        <include refid="excludeDraftStoreReceipt"/>
         and (dh.type='入库' or dh.type='出库')
         and (dh.sub_type='采购' or dh.sub_type='销售' or dh.sub_type='采购退货' or dh.sub_type='销售退货')
         <if test="organId != null">
@@ -1274,6 +1319,7 @@
         left join jsh_material m on di.material_id = m.id and ifnull(m.delete_flag,'0') !='1'
         where 1=1
         <include refid="permittedJobBill"/>
+        <include refid="excludeDraftStoreReceipt"/>
         and (dh.type='入库' or dh.type='出库')
         and (dh.sub_type='采购' or dh.sub_type='销售' or dh.sub_type='采购退货' or dh.sub_type='销售退货')
         <if test="organId != null">

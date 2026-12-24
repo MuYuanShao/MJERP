@@ -44,8 +44,8 @@ public class JobAccessTest {
         db.execute("create table jsh_depot(id bigint primary key, name varchar(20),type int,tenant_id bigint,enabled boolean,delete_flag char)");
         db.execute("create table jsh_user(id bigint primary key,tenant_id bigint,delete_flag char)");
         db.execute("create table jsh_orga_user_rel(tenant_id bigint,orga_id bigint,user_id bigint,delete_flag char)");
-        db.execute("create table jsh_depot_head(id bigint,tenant_id bigint,creator bigint,number varchar(10),delete_flag char)");
-        db.execute("create table jsh_depot_item(id bigint,tenant_id bigint,header_id bigint,depot_id bigint,another_depot_id bigint,delete_flag char)");
+        db.execute("create table jsh_depot_head(id bigint,tenant_id bigint,creator bigint,number varchar(10),type varchar(10),sub_type varchar(10),store_receipt_flag char default '0',source_header_id bigint,delete_flag char)");
+        db.execute("create table jsh_depot_item(id bigint,tenant_id bigint,header_id bigint,depot_id bigint,receive_depot_id bigint,another_depot_id bigint,delete_flag char)");
         db.execute("insert into jsh_user values (11,10,'0'),(21,20,'0')");
         db.execute("insert into jsh_depot values (1,'A',0,10,true,'0'),(2,'A2',0,10,true,'0')," +
                 "(3,'B',0,10,true,'0'),(4,'Other',0,20,true,'0'),(5,'HQ',90,10,true,'0'),(6,'Disabled',0,10,false,'0')");
@@ -59,9 +59,12 @@ public class JobAccessTest {
         db.execute("insert into jsh_store_depot values(10,1,1,10,now()),(10,2,1,10,now()),(10,3,2,10,now())");
         db.execute("insert into jsh_store_region(id,tenant_id,code,name,created_by) values(7,10,'R','R',10)");
         db.execute("insert into jsh_store_region_link values(10,1,7,10,now())");
-        db.execute("insert into jsh_depot_head values(1,10,12,'A','0'),(2,10,11,'B','0'),(3,10,12,'MIX','0'),(4,10,11,'SELF','0')");
-        db.execute("insert into jsh_depot_item values(1,10,1,1,null,'0'),(2,10,2,3,null,'0'),(3,10,3,1,null,'0')," +
-                "(4,10,3,3,null,'0'),(5,10,4,1,null,'0')");
+        db.execute("insert into jsh_depot_head(id,tenant_id,creator,number,type,sub_type,store_receipt_flag,delete_flag) values" +
+                "(1,10,12,'A','入库','采购','0','0'),(2,10,11,'B','入库','采购','0','0'),(3,10,12,'MIX','入库','采购','0','0')," +
+                "(4,10,11,'SELF','入库','采购','0','0')");
+        db.execute("insert into jsh_depot_item(id,tenant_id,header_id,depot_id,receive_depot_id,another_depot_id,delete_flag) values" +
+                "(1,10,1,1,null,null,'0'),(2,10,2,3,null,null,'0'),(3,10,3,1,null,null,'0')," +
+                "(4,10,3,3,null,null,'0'),(5,10,4,1,null,null,'0')");
         owner = user(10);
         employee = user(11);
         UserService users = new UserService() {

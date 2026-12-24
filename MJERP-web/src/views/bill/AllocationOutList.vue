@@ -209,7 +209,7 @@
           offset: 1
         },
         // 默认索引
-        defDataIndex:['action','number','materialsList','operTimeStr','userName','materialCount','totalPrice','status'],
+        defDataIndex:['action','number','accountingDepotName','receiveDepotName','sourceBillNumber','materialsList','operTimeStr','userName','materialCount','totalPrice','status'],
         // 默认列
         defColumns: [
           {
@@ -219,6 +219,9 @@
             scopedSlots: { customRender: 'action' },
           },
           { title: '单据编号', dataIndex: 'number',width:160},
+          { title: '调出仓库', dataIndex: 'accountingDepotName', width: 130, ellipsis:true},
+          { title: '调入仓库', dataIndex: 'receiveDepotName', width: 130, ellipsis:true},
+          { title: '来源采购单', dataIndex: 'sourceBillNumber', width: 150, ellipsis:true},
           { title: '商品信息', dataIndex: 'materialsList',width:220, ellipsis:true},
           { title: '单据日期', dataIndex: 'operTimeStr',width:145},
           { title: '操作员', dataIndex: 'userName',width:80, ellipsis:true},

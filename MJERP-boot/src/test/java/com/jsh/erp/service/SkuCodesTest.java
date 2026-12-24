@@ -162,9 +162,9 @@ public class SkuCodesTest {
     }
 
     @Test public void actualStockMapperCombinesPacksAndSeparatesFlavours() throws Exception {
-        db.execute("create table jsh_depot_head(id bigint, type varchar(10),sub_type varchar(10), delete_flag char)");
+        db.execute("create table jsh_depot_head(id bigint, type varchar(10),sub_type varchar(10), store_receipt_flag char, status varchar(1), delete_flag char)");
         db.execute("create table jsh_depot_item(header_id bigint,material_extend_id bigint,material_id bigint,tenant_id bigint,sku varchar(20),depot_id bigint,another_depot_id bigint,basic_number decimal(24,6),delete_flag char,material_type varchar(20))");
-        db.execute("insert into jsh_depot_head values(1,'入库','采购','0'),(2,'出库','其它','0')");
+        db.execute("insert into jsh_depot_head values(1,'入库','采购','0','1','0'),(2,'出库','其它','0','1','0')");
         db.execute("insert into jsh_depot_item values(1,2,2,11,'A',1,null,24,'0',null),(1,1,2,11,'A',1,null,1,'0',null),(1,3,2,11,'B',1,null,10,'0',null),(2,1,2,11,'A',1,null,3,'0',null)");
         Configuration config=new Configuration(new Environment("test",new JdbcTransactionFactory(),db.getDataSource()));
         for (String file:Arrays.asList("DepotItemMapper","DepotItemMapperEx")) {

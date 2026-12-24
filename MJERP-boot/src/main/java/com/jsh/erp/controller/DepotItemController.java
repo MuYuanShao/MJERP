@@ -268,12 +268,13 @@ public class DepotItemController {
             for (DepotItemVo4WithInfoEx diEx : dataList) {
                 Unit unitInfo = unitMap!=null?unitMap.get(diEx.getUnitId()):new Unit(); //查询多单位信息
                 String materialUnit = diEx.getMaterialUnit();
+                Long effectiveDepotId = diEx.getReceiveDepotId() != null ? diEx.getReceiveDepotId() : diEx.getDepotId();
                 BigDecimal stock;
                 if(StringUtil.isNotEmpty(diEx.getSku())){
-                    stock = depotItemService.getSkuStockByParam(diEx.getDepotId(),diEx.getMaterialExtendId(),null,null);
+                    stock = depotItemService.getSkuStockByParam(effectiveDepotId,diEx.getMaterialExtendId(),null,null);
                     if (unitInfo != null) stock = unitService.parseStockByUnit(stock, unitInfo, materialUnit);
                 } else {
-                    stock = depotItemService.getCurrentStockByParam(diEx.getDepotId(),diEx.getMaterialId());
+                    stock = depotItemService.getCurrentStockByParam(effectiveDepotId,diEx.getMaterialId());
                     if (unitInfo!=null) {
                         stock = unitService.parseStockByUnit(stock, unitInfo, materialUnit);
                     }
@@ -344,8 +345,9 @@ public class DepotItemController {
                     item.put("imgLarge", "");
                 }
                 item.put("linkId", diEx.getLinkId());
-                item.put("depotId", diEx.getDepotId() == null ? "" : diEx.getDepotId());
+                item.put("depotId", effectiveDepotId == null ? "" : effectiveDepotId);
                 item.put("depotName", diEx.getDepotId() == null ? "" : diEx.getDepotName());
+                item.put("receiveDepotId", diEx.getReceiveDepotId() == null ? "" : diEx.getReceiveDepotId());
                 item.put("anotherDepotId", diEx.getAnotherDepotId() == null ? "" : diEx.getAnotherDepotId());
                 item.put("anotherDepotName", diEx.getAnotherDepotId() == null ? "" : diEx.getAnotherDepotName());
                 item.put("mType", diEx.getMaterialType());

@@ -68,6 +68,19 @@ public class DepotItemService {
     private MaterialCurrentStockMapperEx materialCurrentStockMapperEx;
     @Resource
     private LogService logService;
+    @Resource
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    private boolean isStoreReceiptPurchase(Long headerId) {
+        if (headerId == null) return false;
+        try {
+            String flag = jdbcTemplate.queryForObject(
+                    "select store_receipt_flag from jsh_depot_head where id=?", String.class, headerId);
+            return "1".equals(flag);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
 
     public DepotItem getDepotItem(long id)throws Exception {
         DepotItem result=null;
@@ -412,6 +425,7 @@ public class DepotItemService {
     public void saveDetials(String rows, Long headerId, String actionType, DepotHead preDepotHead, HttpServletRequest request) throws Exception{
         //查询单据主表信息
         DepotHead depotHead =depotHeadMapper.selectByPrimaryKey(headerId);
+        boolean storeReceiptPurchase = isStoreReceiptPurchase(headerId);
         JSONArray rowArr = JSONArray.parseArray(rows);
         if (rowArr != null && !rowArr.isEmpty()) depotService.validateBillDepots(rowArr);
         //删除序列号和回收序列号
@@ -617,6 +631,9 @@ public class DepotItemService {
                                 String.format(ExceptionConstants.DEPOT_HEAD_DEPOT_FAILED_MSG));
                     }
                 }
+                if (StringUtil.isExist(rowObj.get("receiveDepotId"))) {
+                    depotItem.setReceiveDepotId(rowObj.getLong("receiveDepotId"));
+                }
                 if(BusinessConstants.SUB_TYPE_TRANSFER.equals(depotHead.getSubType())) {
                     if (StringUtil.isExist(rowObj.get("anotherDepotId"))) {
                         if(rowObj.getLong("anotherDepotId").equals(rowObj.getLong("depotId"))) {
@@ -697,13 +714,15 @@ public class DepotItemService {
             }
             //批量写入单据明细数据
             depotItemMapperEx.batchInsert(depotItemList);
-            for (DepotItem depotItem : depotItemList) {
-                //更新当前库存
-                updateCurrentStock(depotItem);
-                //更新当前成本价
-                updateCurrentUnitPrice(depotItem);
-                //更新商品的价格
-                updateMaterialExtendPrice(depotItem.getMaterialExtendId(), depotHead.getSubType(), depotHead.getBillType(), depotItem.getUnitPrice());
+            if (!storeReceiptPurchase) {
+                for (DepotItem depotItem : depotItemList) {
+                    //更新当前库存
+                    updateCurrentStock(depotItem);
+                    //更新当前成本价
+                    updateCurrentUnitPrice(depotItem);
+                    //更新商品的价格
+                    updateMaterialExtendPrice(depotItem.getMaterialExtendId(), depotHead.getSubType(), depotHead.getBillType(), depotItem.getUnitPrice());
+                }
             }
             //如果关联单据号非空则更新订单的状态,单据类型：采购入库单、销售出库单、盘点复盘单、其它入库单、其它出库单
             if(BusinessConstants.SUB_TYPE_PURCHASE.equals(depotHead.getSubType())

@@ -43,6 +43,21 @@ public class DepotService {
         }
         for (int i = 0; i < rows.size(); i++) {
             JSONObject row = rows.getJSONObject(i);
+            if (StringUtil.isExist(row.get("receiveDepotId"))) {
+                Long receiveId = row.getLong("receiveDepotId");
+                Long lockedId = row.getLong("depotId");
+                Depot locked = lockedId == null ? null : getDepot(lockedId);
+                if (locked == null || !Integer.valueOf(ACCOUNTING_TYPE).equals(locked.getType())) {
+                    throw new BusinessRunTimeException(400, "采购入库的核算总仓无效");
+                }
+                if (!allowed.contains(receiveId)) {
+                    boolean headquarters = receiveId.equals(lockedId) && headquartersOperator();
+                    if (!headquarters) {
+                        throw new BusinessRunTimeException(403, "请选择已授权且启用的收货仓库");
+                    }
+                }
+                continue;
+            }
             for (String key : new String[]{"depotId", "anotherDepotId"}) {
                 if (!StringUtil.isExist(row.get(key))) continue;
                 Long id = row.getLong(key);
@@ -52,6 +67,17 @@ public class DepotService {
                     throw new BusinessRunTimeException(403, "请选择已授权且启用的实物仓库");
                 }
             }
+        }
+    }
+
+    private boolean headquartersOperator() {
+        JobAccess scope = JobAccess.current();
+        if (scope != null) return scope.enterprise;
+        try {
+            User user = userService.getCurrentUser();
+            return user != null && user.getId() != null && user.getId().equals(user.getTenantId());
+        } catch (Exception e) {
+            return false;
         }
     }
 

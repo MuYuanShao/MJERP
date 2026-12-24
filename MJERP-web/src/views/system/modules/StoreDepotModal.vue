@@ -18,9 +18,20 @@
             <a-tab-pane key="move" tab="调整层级" />
             <a-tab-pane key="physical" tab="总部实物仓" />
             <a-tab-pane key="accounting" tab="核算总仓" />
+            <a-tab-pane key="ledger" tab="内部往来" />
           </a-tabs>
           <a-alert :message="tips[mode]" type="info" show-icon />
-          <a-form layout="vertical" @submit.prevent="confirm">
+          <div v-if="mode === 'ledger'" class="ledger">
+            <a-spin :spinning="ledgerBusy">
+              <a-row :gutter="16" class="ledger-summary">
+                <a-col :span="12"><a-statistic title="总部内部应收" :value="Number(ledgerSummary.hqReceivable || 0)" :precision="2" /></a-col>
+                <a-col :span="12"><a-statistic title="门店内部应付" :value="Number(ledgerSummary.storePayable || 0)" :precision="2" /></a-col>
+              </a-row>
+              <a-table size="small" :pagination="false" :dataSource="ledgerByStore" :columns="ledgerColumns"
+                       rowKey="storeId" :locale="{ emptyText: '暂无内部往来分录' }" />
+            </a-spin>
+          </div>
+          <a-form v-else layout="vertical" @submit.prevent="confirm">
             <a-form-item v-if="mode === 'bind' || mode === 'move'" label="门店">
               <a-select v-model="storeId" placeholder="请选择门店" @change="selectStore">
                 <a-select-option v-if="mode === 'bind'" :value="0">新建门店</a-select-option>
@@ -64,12 +75,20 @@ export default {
     return {
       visible: false, busy: false, ready: false, revision: 0, mode: 'bind', storeId: 0, regionId: 0,
       code: '', name: '', depotIds: [], stores: [], depots: [], regions: [], accounting: [],
+      ledgerBusy: false, ledgerSummary: {}, ledgerByStore: [],
+      ledgerColumns: [
+        { title: '门店', dataIndex: 'storeName' },
+        { title: '总部内部应收', dataIndex: 'hqReceivable', customRender: (t) => Number(t || 0).toFixed(2) },
+        { title: '门店内部应付', dataIndex: 'storePayable', customRender: (t) => Number(t || 0).toFixed(2) },
+        { title: '方向核对', key: 'balanced', customRender: (t, row) => (row.receivableBalanced && row.payableBalanced) ? '镜像平衡' : '待核对' }
+      ],
       tips: {
         bind: '新门店可直属总部或归入区域。绑定实物仓后不能直接改绑，不转移库存。',
         region: '区域仅管理门店，未设区域时门店可由总部直接管理。',
         move: '调整门店上级组织，不改变仓库、库存和原始单据。',
         physical: '总部实物仓用于真实收发货，不能同时绑定门店。',
-        accounting: '每个企业单独新建一个核算总仓，预留给系统过账，不参与手工收发货。'
+        accounting: '每个企业单独新建一个核算总仓，预留给系统过账，不参与手工收发货。',
+        ledger: '门店直收采购生效后，总部按原成本向门店调出，分别登记总部内部应收与门店内部应付。'
       }
     }
   },
@@ -114,6 +133,23 @@ export default {
       this.regionId = 0
       this.code = this.name = ''
       this.depotIds = []
+      if (mode === 'ledger') this.loadLedger()
+    },
+    async loadLedger () {
+      this.ledgerBusy = true
+      try {
+        const res = await getAction('/storePurchase/internal', {})
+        if (res && res.code === 200 && res.data) {
+          this.ledgerSummary = res.data.summary || {}
+          this.ledgerByStore = res.data.byStore || []
+        } else {
+          this.$message.error('无法加载内部往来')
+        }
+      } catch (e) {
+        this.$message.error('无法加载内部往来，请检查迁移与服务状态')
+      } finally {
+        this.ledgerBusy = false
+      }
     },
     selectStore (id) {
       const store = this.stores.find(s => s.id === id)
@@ -164,4 +200,6 @@ export default {
 form { margin: 16px 0; }
 .hierarchy { max-height: 430px; overflow: auto; }
 .note { margin-top: 12px; color: #596779; }
+.ledger-summary { margin: 16px 0; }
+.ledger { margin-top: 12px; }
 </style>

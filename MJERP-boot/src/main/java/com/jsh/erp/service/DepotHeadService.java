@@ -79,6 +79,8 @@ public class DepotHeadService {
     DepotItemMapperEx depotItemMapperEx;
     @Resource
     private LogService logService;
+    @Resource
+    private StorePurchaseService storePurchaseService;
 
     @Value(value="${file.exportTmp}")
     private String fileExportTmp;
@@ -128,6 +130,7 @@ public class DepotHeadService {
             list = depotHeadMapperEx.selectByConditionDepotHead(type, subType, creatorArray, hasDebt, hasLastDebt,
                     statusArray, purchaseStatusArray, number, linkApply, linkNumber, beginTime, endTime,
                     materialParam, organId, organArray, creator, depotId, depotArray, accountId, salesMan, remark);
+            storePurchaseService.enrichBillList(list);
             if (null != list) {
                 List<Long> idList = new ArrayList<>();
                 List<String> numberList = new ArrayList<>();
@@ -424,6 +427,9 @@ public class DepotHeadService {
         sb.append(BusinessConstants.LOG_OPERATION_TYPE_DELETE);
         List<DepotHead> dhList = getDepotHeadListByIds(ids);
         for(DepotHead depotHead: dhList){
+            if (storePurchaseService.isAutoTransferHeader(depotHead.getId())) {
+                throw new BusinessRunTimeException(400, "自动调拨单禁止修改、删除或反审核");
+            }
             //只有未审核的单据才能被删除
             if(!"0".equals(depotHead.getStatus())) {
                 throw new BusinessRunTimeException(ExceptionConstants.DEPOT_HEAD_UN_AUDIT_DELETE_FAILED_CODE,
@@ -757,9 +763,25 @@ public class DepotHeadService {
         boolean inOutManageFlag = systemConfigService.getInOutManageFlag();
         List<Long> dhIds = new ArrayList<>();
         List<String> noList = new ArrayList<>();
+        List<String> storeReceiptNumbers = new ArrayList<>();
         List<Long> ids = StringUtil.strToLongList(depotHeadIDs);
+        int handled = 0;
         for(Long id: ids) {
             DepotHead depotHead = getDepotHead(id);
+            if (storePurchaseService.isAutoTransferHeader(id)) {
+                throw new BusinessRunTimeException(400, "自动调拨单禁止修改、删除或反审核");
+            }
+            if (storePurchaseService.isStoreReceiptHeader(id)) {
+                if ("1".equals(status)) {
+                    // Draft -> audit; repeated audit is an idempotent no-op returning the posted result.
+                    storePurchaseService.auditReceipt(id);
+                    handled++;
+                    storeReceiptNumbers.add(depotHead.getNumber());
+                } else {
+                    throw new BusinessRunTimeException(400, "门店直收采购单已自动过账，不支持直接反审核");
+                }
+                continue;
+            }
             if("0".equals(status)){
                 //进行反审核操作
                 if("1".equals(depotHead.getStatus()) && "0".equals(depotHead.getPurchaseStatus())) {
@@ -829,7 +851,13 @@ public class DepotHeadService {
                         ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
             }
         }
-        return result;
+        if (!storeReceiptNumbers.isEmpty()) {
+            String statusStr = "[审核]";
+            logService.insertLog("单据",
+                    new StringBuffer(statusStr).append(String.join(", ", storeReceiptNumbers)).toString(),
+                    ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+        }
+        return result + handled;
     }
 
     public Map<Long,String> findMaterialsListMapByHeaderIdList(List<Long> idList)throws Exception {
@@ -1235,6 +1263,11 @@ public class DepotHeadService {
         DepotHead depotHead = JSONObject.parseObject(beanJson, DepotHead.class);
         //判断用户是否已经登录过，登录过不再处理
         User userInfo=userService.getCurrentUser();
+        boolean storeReceipt = storePurchaseService.isStoreReceiptFlowActive(userInfo, depotHead.getType(), depotHead.getSubType());
+        if (storeReceipt) {
+            rows = storePurchaseService.prepareRows(userInfo, rows);
+        }
+        boolean saveAndAudit = storeReceipt && "1".equals(depotHead.getStatus());
         //通过redis去校验重复
         checkExistByRedis(userInfo, depotHead);
         //校验单号是否重复
@@ -1261,6 +1294,9 @@ public class DepotHeadService {
             depotHead.setStatus(BusinessConstants.BILLS_STATUS_UN_AUDIT);
         }
         depotHead.setLastDeposit(BigDecimal.ZERO);
+        if (storeReceipt) {
+            depotHead.setStatus(BusinessConstants.BILLS_STATUS_UN_AUDIT);
+        }
         depotHead.setPurchaseStatus(BusinessConstants.BILLS_STATUS_UN_AUDIT);
         depotHead.setPayType(depotHead.getPayType()==null?"现付":depotHead.getPayType());
         if(StringUtil.isNotEmpty(depotHead.getAccountIdList())){
@@ -1318,12 +1354,18 @@ public class DepotHeadService {
         List<DepotHead> list = depotHeadMapper.selectByExample(dhExample);
         if(list!=null) {
             Long headId = list.get(0).getId();
+            if (storeReceipt) {
+                storePurchaseService.markStoreReceipt(userInfo == null ? null : userInfo.getTenantId(), headId);
+            }
             /*入库和出库处理单据子表信息*/
             depotItemService.saveDetials(rows,headId, "add", null, request);
             /*更新最终欠款*/
             updateLastDebtByBillId(depotHead.getDebt(), headId);
             /*更新剩余订金*/
             updateLastDepositByNumber(depotHead.getLinkNumber());
+            if (saveAndAudit) {
+                storePurchaseService.auditReceipt(headId);
+            }
         }
         String statusStr = depotHead.getStatus().equals("1")?"[审核]":"";
         logService.insertLog("单据",
@@ -1364,6 +1406,18 @@ public class DepotHeadService {
         }
         //获取之前的关联单据信息
         DepotHead preDepotHead = getDepotHead(depotHead.getId());
+        if (storePurchaseService.isAutoTransferHeader(preDepotHead.getId())) {
+            throw new BusinessRunTimeException(400, "自动调拨单禁止修改、删除或反审核");
+        }
+        boolean storeReceipt = storePurchaseService.isStoreReceiptHeader(preDepotHead.getId()) ||
+                storePurchaseService.isStoreReceiptFlowActive(userInfo, depotHead.getType(), depotHead.getSubType());
+        if (storeReceipt) {
+            rows = storePurchaseService.prepareRows(userInfo, rows);
+        }
+        boolean saveAndAudit = storeReceipt && "1".equals(depotHead.getStatus());
+        if (storeReceipt) {
+            depotHead.setStatus(BusinessConstants.BILLS_STATUS_UN_AUDIT);
+        }
         if (JobAccess.current() != null) depotHead.setCreator(preDepotHead.getCreator());
         //获取之前的会员id
         Long preOrganId = getDepotHead(depotHead.getId()).getOrganId();
@@ -1433,11 +1487,17 @@ public class DepotHeadService {
             }
         }
         /*入库和出库处理单据子表信息*/
+        if (storeReceipt) {
+            storePurchaseService.markStoreReceipt(userInfo == null ? null : userInfo.getTenantId(), depotHead.getId());
+        }
         depotItemService.saveDetials(rows,depotHead.getId(), "update", preDepotHead, request);
         /*更新最终欠款*/
         updateLastDebtByBillId(depotHead.getDebt(), depotHead.getId());
         /*更新剩余订金*/
         updateLastDepositByNumber(depotHead.getLinkNumber());
+        if (saveAndAudit) {
+            storePurchaseService.auditReceipt(depotHead.getId());
+        }
         String statusStr = depotHead.getStatus().equals("1")?"[审核]":"";
         logService.insertLog("单据",
                 new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_EDIT).append(depotHead.getNumber()).append(statusStr).toString(),

@@ -61,6 +61,28 @@
             </a-form-item>
           </a-col>
         </a-row>
+        <a-row v-if="storePurchase.active" class="form-row" :gutter="24">
+          <a-col :lg="6" :md="12" :sm="24">
+            <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol" label="核算总仓">
+              <a-input :value="accountingDepotName" disabled placeholder="总部未配置核算总仓" />
+            </a-form-item>
+          </a-col>
+          <a-col :lg="6" :md="12" :sm="24">
+            <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol" label="收货仓">
+              <a-select v-model="receivingDepotId" placeholder="请选择收货仓" :dropdownMatchSelectWidth="false"
+                        @change="onReceivingDepotChange">
+                <a-select-option v-for="item in storePurchase.receivingDepots" :key="item.id" :value="item.id">
+                  {{ item.storeName ? item.storeName + ' / ' : '' }}{{ item.depotName }}
+                </a-select-option>
+              </a-select>
+            </a-form-item>
+          </a-col>
+          <a-col :lg="12" :md="24" :sm="24">
+            <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol" label="过账说明">
+              <a-input value="验收生效时先记核算总仓采购入库，再按本批原成本自动调拨到收货仓；总部应付只计一次。" disabled />
+            </a-form-item>
+          </a-col>
+        </a-row>
         <j-editable-table id="billModal"
           :ref="refKeys[0]"
           :loading="materialTable.loading"
@@ -221,6 +243,7 @@
   import JUpload from '@/components/jeecg/JUpload'
   import JDate from '@/components/jeecg/JDate'
   import Vue from 'vue'
+  import { getAction } from '@/api/manage'
   import { getCurrentSystemConfig, findBySelectSup } from '@/api/api'
 
   export default {
@@ -259,6 +282,14 @@
         fileList:[],
         rowCanEdit: true,
         model: {},
+        receivingDepotId: undefined,
+        storePurchase: {
+          active: false,
+          accountingDepot: null,
+          receivingDepots: [],
+          stores: [],
+          defaultReceiveDepotId: null
+        },
         labelCol: {
           xs: { span: 24 },
           sm: { span: 8 },
@@ -346,7 +377,88 @@
     },
     created () {
     },
+    computed: {
+      accountingDepotName () {
+        return this.storePurchase && this.storePurchase.accountingDepot ? this.storePurchase.accountingDepot.name : ''
+      }
+    },
     methods: {
+      initStorePurchaseOptions() {
+        getAction('/storePurchase/options').then((res) => {
+          if (res && res.code === 200 && res.data && res.data.active && res.data.accountingDepot) {
+            const data = res.data
+            this.storePurchase = {
+              active: true,
+              accountingDepot: data.accountingDepot,
+              receivingDepots: data.receivingDepots || [],
+              stores: data.stores || [],
+              defaultReceiveDepotId: data.defaultReceiveDepotId || null
+            }
+            const defaultId = data.defaultReceiveDepotId || (data.receivingDepots && data.receivingDepots[0] && data.receivingDepots[0].id)
+            this.receivingDepotId = defaultId
+            this.currentSelectDepotId = defaultId
+            this.applyReceivingOptions()
+            this.syncRowsReceivingDepot(defaultId, false, true)
+          } else {
+            this.storePurchase = { active: false, accountingDepot: null, receivingDepots: [], stores: [], defaultReceiveDepotId: null }
+            this.initDepot()
+          }
+        }).catch(() => {
+          this.initDepot()
+        })
+      },
+      applyReceivingOptions() {
+        const options = (this.storePurchase.receivingDepots || []).map(d => ({
+          value: d.id + '',
+          text: (d.storeName ? d.storeName + ' / ' : '') + d.depotName,
+          title: d.depotName
+        }))
+        for (let i = 0; i < this.materialTable.columns.length; i++) {
+          const col = this.materialTable.columns[i]
+          if (col.key === 'depotId') {
+            col.title = '收货仓'
+            col.options = options
+          }
+        }
+      },
+      syncRowsReceivingDepot(depotId, force, retry) {
+        if (!depotId) return
+        const id = depotId + ''
+        const valid = {}
+        ;(this.storePurchase.receivingDepots || []).forEach(d => { valid[d.id + ''] = true })
+        const apply = () => {
+          const table = this.$refs.materialDataTable
+          if (table && table.rows && table.rows.length > 0 && typeof table.setValues === 'function') {
+            const updates = []
+            let firstValid = null
+            for (let i = 0; i < table.rows.length; i++) {
+              const row = table.rows[i]
+              const current = row.depotId != null ? row.depotId + '' : ''
+              if (valid[current] && !firstValid) firstValid = current
+              if (force || this.action === 'add' || !valid[current]) {
+                updates.push({ rowKey: row.id, values: { depotId: id } })
+              }
+            }
+            if (updates.length > 0) {
+              table.setValues(updates)
+            }
+            if (this.action !== 'add' && firstValid && !force) {
+              this.receivingDepotId = firstValid
+              this.currentSelectDepotId = firstValid
+            }
+          }
+        }
+        apply()
+        this.$nextTick(apply)
+        if (retry) {
+          setTimeout(apply, 350)
+          setTimeout(apply, 800)
+        }
+      },
+      onReceivingDepotChange(depotId) {
+        this.currentSelectDepotId = depotId
+        this.syncRowsReceivingDepot(depotId, true, false)
+      },
       //调用完edit()方法之后会自动调用此方法
       editAfter() {
         this.billStatus = '0'
@@ -413,7 +525,7 @@
         }
         this.initSystemConfig()
         this.initSupplier(0)
-        this.initDepot()
+        this.initStorePurchaseOptions()
         this.initAccount(0)
         this.initPlatform()
         this.initQuickBtn()
@@ -427,6 +539,9 @@
         billMain.type = '入库'
         billMain.subType = '采购'
         for(let item of detailArr){
+          if (this.storePurchase.active && this.receivingDepotId && !item.depotId) {
+            item.depotId = this.receivingDepotId
+          }
           totalPrice += item.allPrice-0
         }
         billMain.totalPrice = 0-totalPrice

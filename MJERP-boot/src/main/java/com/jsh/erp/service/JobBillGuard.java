@@ -28,13 +28,21 @@ public class JobBillGuard {
     public void byId(JobAccess scope, Long id, boolean approve) {
         require(id != null);
         List<Map<String,Object>> lines = db.queryForList(
-                "select h.creator,i.depot_id,i.another_depot_id from jsh_depot_head h " +
+                "select h.creator,h.type,h.sub_type,h.source_header_id,i.depot_id,i.receive_depot_id,i.another_depot_id from jsh_depot_head h " +
                 "left join jsh_depot_item i on h.id=i.header_id and h.tenant_id=i.tenant_id and ifnull(i.delete_flag,'0')<>'1' " +
                 "where h.id=? and h.tenant_id=? and ifnull(h.delete_flag,'0')<>'1'", id, scope.tenant);
         require(!lines.isEmpty());
         for (Map<String,Object> line : lines) {
             Long creator = (Long)line.get("creator");
-            require(scope.canReadOrigin((Long)line.get("depot_id"), creator));
+            Long origin = (Long)line.get("depot_id");
+            if ("入库".equals(line.get("type")) && "采购".equals(line.get("sub_type"))
+                    && line.get("receive_depot_id") != null) {
+                origin = (Long)line.get("receive_depot_id");
+            } else if ("出库".equals(line.get("type")) && "调拨".equals(line.get("sub_type"))
+                    && line.get("source_header_id") != null && line.get("another_depot_id") != null) {
+                origin = (Long)line.get("another_depot_id");
+            }
+            require(scope.canReadOrigin(origin, creator));
             if (approve) scope.requireApprover(creator);
             Long target = (Long)line.get("another_depot_id");
             if (target != null) require(scope.canReceive(target));
@@ -75,7 +83,9 @@ public class JobBillGuard {
         require(items != null && !items.isEmpty());
         for (int i=0; i<items.size(); i++) {
             JSONObject line = items.getJSONObject(i);
-            require(scope.canReadOrigin(line.getLong("depotId"), scope.user));
+            Long origin = line.getLong("depotId");
+            if (line.getLong("receiveDepotId") != null) origin = line.getLong("receiveDepotId");
+            require(scope.canReadOrigin(origin, scope.user));
             Long target = line.getLong("anotherDepotId");
             if (target != null) require(scope.canReceive(target));
         }

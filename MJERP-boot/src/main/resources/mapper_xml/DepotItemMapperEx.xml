@@ -42,7 +42,12 @@
         <result column="AnotherDepotName" jdbcType="VARCHAR" property="AnotherDepotName" />
         <result column="barCode" jdbcType="VARCHAR" property="barCode" />
         <result column="purchase_decimal" jdbcType="DECIMAL" property="purchaseDecimal" />
+        <result column="receive_depot_id" jdbcType="BIGINT" property="receiveDepotId" />
     </resultMap>
+
+    <sql id="excludeDraftStoreReceipt">
+        and (ifnull(dh.store_receipt_flag,'0') != '1' or dh.status in ('1','2','3'))
+    </sql>
 
     <resultMap extends="com.jsh.erp.datasource.mappers.DepotItemMapper.BaseResultMap" id="ResultByMaterial" type="com.jsh.erp.datasource.entities.DepotItemVo4WithInfoEx">
         <result column="MId" jdbcType="VARCHAR" property="MId" />
@@ -114,7 +119,7 @@
     <insert id="batchInsert" parameterType="java.util.List">
         insert into jsh_depot_item (header_id, material_id, material_extend_id, material_unit, sku, oper_number,
         basic_number, unit_price, purchase_unit_price, tax_unit_price, all_price, remark, depot_id, another_depot_id,
-        tax_rate, tax_money, tax_last_money, material_type, sn_list, batch_number, expiration_date, link_id, pack_ratio)
+        tax_rate, tax_money, tax_last_money, material_type, sn_list, batch_number, expiration_date, link_id, pack_ratio, receive_depot_id)
         values
         <foreach collection="list" item="item" separator=",">
             (#{item.headerId,jdbcType=BIGINT}, #{item.materialId,jdbcType=BIGINT},
@@ -124,7 +129,8 @@
             #{item.remark,jdbcType=VARCHAR}, #{item.depotId,jdbcType=BIGINT}, #{item.anotherDepotId,jdbcType=BIGINT},
             #{item.taxRate,jdbcType=DECIMAL}, #{item.taxMoney,jdbcType=DECIMAL}, #{item.taxLastMoney,jdbcType=DECIMAL},
             #{item.materialType,jdbcType=VARCHAR}, #{item.snList,jdbcType=VARCHAR}, #{item.batchNumber,jdbcType=VARCHAR},
-            #{item.expirationDate,jdbcType=TIMESTAMP}, #{item.linkId,jdbcType=BIGINT}, #{item.packRatio,jdbcType=DECIMAL})
+            #{item.expirationDate,jdbcType=TIMESTAMP}, #{item.linkId,jdbcType=BIGINT}, #{item.packRatio,jdbcType=DECIMAL},
+            #{item.receiveDepotId,jdbcType=BIGINT})
         </foreach >
     </insert>
 
@@ -193,6 +199,7 @@
         or (dh.type='其它' and dh.sub_type='组装单')
         or (dh.type='其它' and dh.sub_type='拆卸单')
         or (dh.type='其它' and dh.sub_type='盘点复盘'))
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="inOutManageFlag">
             and (dh.sub_type!='采购' and dh.sub_type!='采购退货' and dh.sub_type!='销售' and dh.sub_type!='销售退货')
         </if>
@@ -201,6 +208,7 @@
             <foreach collection="depotIdArray" item="depotId" separator=",">#{depotId}</foreach>
             )
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and (dh.status = '1' or dh.status = '2' or dh.status = '3')
         </if>
@@ -238,9 +246,11 @@
             <foreach collection="depotIdArray" item="depotId" separator=",">#{depotId}</foreach>
             )
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and dh.status = '1'
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="sku != null and sku !=''">
             and di.sku = #{sku}
         </if>
@@ -273,6 +283,7 @@
         or (dh.type='其它' and dh.sub_type='组装单')
         or (dh.type='其它' and dh.sub_type='拆卸单')
         or (dh.type='其它' and dh.sub_type='盘点复盘'))
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="inOutManageFlag">
             and (dh.sub_type!='采购' and dh.sub_type!='采购退货' and dh.sub_type!='销售' and dh.sub_type!='销售退货')
         </if>
@@ -281,6 +292,7 @@
             <foreach collection="depotIdArray" item="depotId" separator=",">#{depotId}</foreach>
             )
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and (dh.status = '1' or dh.status = '2' or dh.status = '3')
         </if>
@@ -312,9 +324,11 @@
             <foreach collection="depotIdArray" item="depotId" separator=",">#{depotId}</foreach>
             )
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and dh.status = '1'
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="sku != null and sku !=''">
             and di.sku = #{sku}
         </if>
@@ -342,7 +356,7 @@
         from jsh_depot_item di
         left join jsh_material m on di.material_id=m.id  and ifnull(m.delete_flag,'0') !='1'
         left join jsh_material_extend me on me.id=di.material_extend_id  and ifnull(me.delete_Flag,'0') !='1'
-        left join jsh_depot dp1 on di.depot_id=dp1.id and ifnull(dp1.delete_Flag,'0') !='1'
+        left join jsh_depot dp1 on coalesce(di.receive_depot_id,di.depot_id)=dp1.id and ifnull(dp1.delete_Flag,'0') !='1'
         left join jsh_depot dp2 on di.another_depot_id=dp2.id and ifnull(dp2.delete_Flag,'0') !='1'
         where di.header_id = #{headerId}
         and ifnull(di.delete_flag,'0') !='1'
@@ -356,7 +370,7 @@
         from jsh_depot_item di
         left join jsh_material m on di.material_id=m.id  and ifnull(m.delete_flag,'0') !='1'
         left join jsh_material_extend me on me.id=di.material_extend_id  and ifnull(me.delete_Flag,'0') !='1'
-        left join jsh_depot dp1 on di.depot_id=dp1.id and ifnull(dp1.delete_Flag,'0') !='1'
+        left join jsh_depot dp1 on coalesce(di.receive_depot_id,di.depot_id)=dp1.id and ifnull(dp1.delete_Flag,'0') !='1'
         left join jsh_depot dp2 on di.another_depot_id=dp2.id and ifnull(dp2.delete_Flag,'0') !='1'
         where ifnull(di.delete_flag,'0') !='1'
         and di.header_id in
@@ -489,6 +503,7 @@
                 #{item}
             </foreach>
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and (dh.status = '1' or dh.status = '2' or dh.status = '3')
         </if>
@@ -558,6 +573,7 @@
                 #{item}
             </foreach>
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and (dh.status = '1' or dh.status = '2' or dh.status = '3')
         </if>
@@ -595,6 +611,7 @@
                 #{item}
             </foreach>
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and (dh.status = '1' or dh.status = '2' or dh.status = '3')
         </if>
@@ -634,6 +651,7 @@
                 #{item}
             </foreach>
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and (dh.status = '1' or dh.status = '2' or dh.status = '3')
         </if>
@@ -684,6 +702,7 @@
                 #{item}
             </foreach>
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and (dh.status = '1' or dh.status = '2' or dh.status = '3')
         </if>
@@ -697,6 +716,7 @@
         and (dh.type='入库' or dh.type='出库')
         and dh.oper_time &gt;= #{beginTime}
         and dh.oper_time &lt;= #{endTime}
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and (dh.status = '1' or dh.status = '2' or dh.status = '3')
         </if>
@@ -726,6 +746,7 @@
                 #{item}
             </foreach>
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and dh.status = '1'
         </if>
@@ -753,6 +774,7 @@
                 #{item}
             </foreach>
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and dh.status = '1'
         </if>
@@ -785,6 +807,7 @@
               where chosen.id=#{meId} and chosen.material_id=di.material_id
               and chosen.sku=di.sku and chosen.tenant_id=di.tenant_id)
         and ifnull(di.sku,'') !=''
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and (dh.status = '1' or dh.status = '2' or dh.status = '3')
         </if>
@@ -812,6 +835,7 @@
         where 1=1
         and ifnull(dh.delete_flag,'0') !='1'
         and di.material_id=#{mId}
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and (dh.status = '1' or dh.status = '2' or dh.status = '3')
         </if>
@@ -1054,6 +1078,7 @@
         <if test="number != null">
             and dh.number!= #{number}
         </if>
+        <include refid="excludeDraftStoreReceipt"/>
         <if test="forceFlag">
             and dh.status = '1'
         </if>
