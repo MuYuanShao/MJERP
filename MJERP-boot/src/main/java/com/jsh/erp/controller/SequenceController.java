@@ -26,6 +26,8 @@ public class SequenceController {
 
     @Resource
     private SequenceService sequenceService;
+    @Resource
+    private com.jsh.erp.service.CodeRuleService codes;
 
     /**
      * 单据编号生成接口
@@ -38,7 +40,9 @@ public class SequenceController {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();
         try {
-            String number = sequenceService.buildOnlyNumber();
+            String type = request.getParameter("type");
+            String kind = "FINANCE".equals(request.getParameter("kind")) ? "FINANCE" : "BILL";
+            String number = type == null ? sequenceService.buildOnlyNumber() : codes.allocate(kind,type,1).get(0);
             map.put("defaultNumber", number);
             res.code = 200;
             res.data = map;

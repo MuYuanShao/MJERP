@@ -50,6 +50,10 @@ public class MaterialService {
     @Resource
     private UserService userService;
     @Resource
+    private SkuCatalogService skuCatalog;
+    @Resource
+    private CodeRuleService codeRules;
+    @Resource
     private DepotItemMapperEx depotItemMapperEx;
     @Resource
     private DepotItemService depotItemService;
@@ -160,6 +164,10 @@ public class MaterialService {
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int insertMaterial(JSONObject obj, HttpServletRequest request)throws Exception {
         depotService.validateInitialStock(obj);
+        Long unitId = obj.getLong("unitId");
+        Unit pack = unitId == null ? null : unitService.getUnit(unitId);
+        if (unitId != null && pack == null) throw SkuUnits.error("多单位不存在");
+        SkuUnits.validate(obj.getJSONArray("meList"), pack, obj.getString("unit"));
         Material m = JSONObject.parseObject(obj.toJSONString(), Material.class);
         m.setEnabled(true);
         //构造多属性数组字符串
@@ -206,6 +214,10 @@ public class MaterialService {
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int updateMaterial(JSONObject obj, HttpServletRequest request) throws Exception{
         depotService.validateInitialStock(obj);
+        Long unitId = obj.getLong("unitId");
+        Unit pack = unitId == null ? null : unitService.getUnit(unitId);
+        if (unitId != null && pack == null) throw SkuUnits.error("多单位不存在");
+        SkuUnits.validate(obj.getJSONArray("meList"), pack, obj.getString("unit"));
         Material material = JSONObject.parseObject(obj.toJSONString(), Material.class);
         //构造多属性数组字符串
         material.setAttribute(parseAttributeBySku(obj));
@@ -498,11 +510,11 @@ public class MaterialService {
             return;
         }
         //查询商品副条码相关列表
-        Map<Long, MaterialExtend> otherMaterialMap = new HashMap<>();
+        Map<List<Object>, MaterialExtend> otherMaterialMap = new HashMap<>();
         List<MaterialExtend> otherDataList = materialMapperEx.getOtherMaterialList();
         for(MaterialExtend me: otherDataList) {
             //遇到多个副条码的情况，只加第一个
-            otherMaterialMap.putIfAbsent(me.getMaterialId(), me);
+            otherMaterialMap.putIfAbsent(Arrays.asList(me.getMaterialId(),Objects.toString(me.getSku(),"")), me);
         }
         String otherField = "扩展1,扩展2,扩展3";
         if(StringUtil.isNotEmpty(mpList)) {
@@ -540,9 +552,9 @@ public class MaterialService {
                 objs[6] = m.getWeight() == null ? "" : m.getWeight().setScale(3, BigDecimal.ROUND_HALF_UP);
                 objs[7] = m.getExpiryNum() == null ? "" : m.getExpiryNum();
                 objs[8] = m.getCommodityUnit();
-                objs[9] = otherMaterialMap.get(m.getId()) == null ? "" : otherMaterialMap.get(m.getId()).getCommodityUnit();
+                objs[9] = otherMaterialMap.get(Arrays.asList(m.getId(),Objects.toString(m.getSku(),""))) == null ? "" : otherMaterialMap.get(Arrays.asList(m.getId(),Objects.toString(m.getSku(),""))).getCommodityUnit();
                 objs[10] = m.getmBarCode();
-                objs[11] = otherMaterialMap.get(m.getId()) == null ? "" : otherMaterialMap.get(m.getId()).getBarCode();
+                objs[11] = otherMaterialMap.get(Arrays.asList(m.getId(),Objects.toString(m.getSku(),""))) == null ? "" : otherMaterialMap.get(Arrays.asList(m.getId(),Objects.toString(m.getSku(),""))).getBarCode();
                 objs[12] = m.getRatio() == null ? "" : m.getRatio();
                 objs[13] = m.getSku();
                 objs[14] = m.getPurchaseDecimal() == null ? "" : m.getPurchaseDecimal().setScale(3, BigDecimal.ROUND_HALF_UP);
@@ -738,6 +750,7 @@ public class MaterialService {
                     JSONObject otherObj = new JSONObject();
                     otherObj.put("barCode", manyBarCode);
                     otherObj.put("commodityUnit", manyUnit);
+                    otherObj.put("sku",sku);
                     otherObj.put("purchaseDecimal", parsePrice(purchaseDecimal,ratio));
                     otherObj.put("commodityDecimal", parsePrice(commodityDecimal,ratio));
                     otherObj.put("wholesaleDecimal", parsePrice(wholesaleDecimal,ratio));
@@ -950,7 +963,7 @@ public class MaterialService {
             JSONObject materialExObj = material.getMaterialExObj();
             if(materialExObj!=null && materialExObj.get("basic")!=null) {
                 JSONObject basicObj = materialExObj.getJSONObject("basic");
-                if(basicObj!=null && materialExObj.get("sku")!=null) {
+                if(basicObj!=null && basicObj.get("sku")!=null) {
                     materialSku = basicObj.getString("sku");
                 }
             }
@@ -959,8 +972,8 @@ public class MaterialService {
                     model.equals(material.getModel()) &&
                     color.equals(material.getColor()) &&
                     mfrs.equals(material.getMfrs()) &&
-                    unit.equals(material.getUnit()) &&
-                    sku.equals(materialSku)) {
+                    unit.equals(material.getMaterialExObj().getJSONObject("basic").getString("commodityUnit")) &&
+                    Objects.equals(sku,materialSku)) {
                 String info = name + "-" + standard + "-" + model + "-" + color + "-" + mfrs + "-" + unit + "-" + sku;
                 throw new BusinessRunTimeException(ExceptionConstants.MATERIAL_EXCEL_IMPORT_EXIST_CODE,
                         String.format(ExceptionConstants.MATERIAL_EXCEL_IMPORT_EXIST_MSG, info));
@@ -1358,8 +1371,10 @@ public class MaterialService {
         return materialMapperEx.getMaterialNameList();
     }
 
-    public List<MaterialVo4Unit> getMaterialByBarCode(String barCode) {
+    public List<MaterialVo4Unit> getMaterialByBarCode(String barCode) throws Exception {
         String [] barCodeArray=barCode.split(",");
+        long tenant = codeRules.tenant(false);
+        for (int i=0; i<barCodeArray.length; i++) barCodeArray[i] = skuCatalog.canonical(tenant,barCodeArray[i]);
         return materialMapperEx.getMaterialByBarCode(barCodeArray);
     }
 

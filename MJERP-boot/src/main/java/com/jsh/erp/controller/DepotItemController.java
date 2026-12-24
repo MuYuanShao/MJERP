@@ -207,6 +207,7 @@ public class DepotItemController {
                 MaterialVo4Unit materialVo4Unit = list.get(0);
                 if(StringUtil.isNotEmpty(materialVo4Unit.getSku())){
                     stock = depotItemService.getSkuStockByParam(depotId,materialVo4Unit.getMeId(),null,null);
+                    if (materialVo4Unit.getUnitId()!=null) stock = unitService.parseStockByUnit(stock, unitService.getUnit(materialVo4Unit.getUnitId()), materialVo4Unit.getCommodityUnit());
                 } else {
                     stock = depotItemService.getCurrentStockByParam(depotId, materialVo4Unit.getId());
                     if(materialVo4Unit.getUnitId()!=null) {
@@ -270,6 +271,7 @@ public class DepotItemController {
                 BigDecimal stock;
                 if(StringUtil.isNotEmpty(diEx.getSku())){
                     stock = depotItemService.getSkuStockByParam(diEx.getDepotId(),diEx.getMaterialExtendId(),null,null);
+                    if (unitInfo != null) stock = unitService.parseStockByUnit(stock, unitInfo, materialUnit);
                 } else {
                     stock = depotItemService.getCurrentStockByParam(diEx.getDepotId(),diEx.getMaterialId());
                     if (unitInfo!=null) {
@@ -315,6 +317,7 @@ public class DepotItemController {
                 item.put("enableBatchNumber", diEx.getEnableBatchNumber());
                 item.put("operNumber", diEx.getOperNumber());
                 item.put("basicNumber", diEx.getBasicNumber());
+                item.put("packRatio", diEx.getPackRatio());
                 item.put("preNumber", diEx.getOperNumber()); //原数量
                 item.put("finishPurchaseNumber", finishPurchaseNumber); //已采购（以销定购的情况）
                 item.put("finishNumber", finishNumber); //已采购|已销售|已入库|已出库

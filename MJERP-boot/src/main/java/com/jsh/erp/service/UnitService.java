@@ -91,6 +91,7 @@ public class UnitService {
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int insertUnit(JSONObject obj, HttpServletRequest request)throws Exception {
         Unit unit = JSONObject.parseObject(obj.toJSONString(), Unit.class);
+        SkuUnits.normalize(unit, obj.getBooleanValue("chained"));
         int result=0;
         try{
             parseNameByUnit(unit);
@@ -107,6 +108,7 @@ public class UnitService {
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int updateUnit(JSONObject obj, HttpServletRequest request)throws Exception {
         Unit unit = JSONObject.parseObject(obj.toJSONString(), Unit.class);
+        SkuUnits.normalize(unit, obj.getBooleanValue("chained"));
         int result=0;
         try{
             parseNameByUnit(unit);

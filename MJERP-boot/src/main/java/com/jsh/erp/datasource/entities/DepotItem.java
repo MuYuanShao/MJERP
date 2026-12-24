@@ -20,6 +20,12 @@ public class DepotItem {
 
     private BigDecimal basicNumber;
 
+    private BigDecimal packRatio;
+
+    public BigDecimal getPackRatio() { return packRatio; }
+
+    public void setPackRatio(BigDecimal packRatio) { this.packRatio = packRatio; }
+
     private BigDecimal unitPrice;
 
     private BigDecimal purchaseUnitPrice;

@@ -24,6 +24,20 @@ public class MaterialVo4Unit extends Material{
 
     private BigDecimal billPrice;
 
+    private String retailBarCode;
+    private String retailUnit;
+    private BigDecimal retailQuantity;
+    public String getRetailBarCode() { return retailBarCode; }
+    public void setRetailBarCode(String value) { retailBarCode = value; }
+    public String getRetailUnit() { return retailUnit; }
+    public void setRetailUnit(String value) { retailUnit = value; }
+    public BigDecimal getRetailQuantity() { return retailQuantity; }
+    public void setRetailQuantity(BigDecimal value) { retailQuantity = value; }
+
+    private boolean aliasScan;
+    public boolean isAliasScan() { return aliasScan; }
+    public void setAliasScan(boolean aliasScan) { this.aliasScan = aliasScan; }
+
     private String mBarCode;
 
     private String commodityUnit;

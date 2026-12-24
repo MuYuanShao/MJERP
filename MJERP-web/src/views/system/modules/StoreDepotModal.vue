@@ -34,7 +34,9 @@
               </a-select>
             </a-form-item>
             <a-form-item v-if="profile" label="编码">
-              <a-input v-model.trim="code" :maxLength="32" placeholder="同一企业内唯一" />
+              <a-input v-model.trim="code" :maxLength="32" placeholder="同一企业内唯一">
+                <a slot="addonAfter" v-if="mode === 'bind'" @click="storeCode">自动编码</a>
+              </a-input>
             </a-form-item>
             <a-form-item v-if="profile || (mode === 'accounting' && !accounting.length)" label="名称">
               <a-input v-model.trim="name" :maxLength="profile ? 64 : 20" />
@@ -99,6 +101,11 @@ export default {
     }
   },
   methods: {
+    async storeCode () {
+      const result = await postAction('/codes/allocate', {kind:'STORE',count:1})
+      if (result.code === 200) this.code = result.data[0]
+      else this.$message.error('门店编码生成失败，请检查规则')
+    },
     open () { this.visible = true; this.switchMode('bind'); this.load() },
     close () { if (!this.busy) this.visible = false },
     switchMode (mode) {

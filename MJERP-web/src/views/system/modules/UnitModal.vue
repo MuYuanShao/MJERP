@@ -34,17 +34,21 @@
           </a-form-item>
         </a-form>
         <a-form :form="form">
+          <a-form-item v-if="!model.id" :labelCol="labelCol" :wrapperCol="wrapperCol" label="换算方式">
+            <a-checkbox v-model="chained">按上一级包装录入</a-checkbox>
+            <div v-if="chained">如 1 提 = 6 瓶，1 箱 = 4 提，保存为每箱 24 瓶。</div>
+          </a-form-item>
           <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol" label="副单位2">
             <a-input placeholder="请输入副单位2(大单位)" style="width:48%" v-decorator.trim="[ 'otherUnitTwo' ]" />
             =
-            <a-input suffix="基本单位" placeholder="请输入比例2" style="width:48%" v-decorator.trim="[ 'ratioTwo' ]" />
+            <a-input :suffix="chained ? '副单位' : '基本单位'" placeholder="请输入比例2" style="width:48%" v-decorator.trim="[ 'ratioTwo' ]" />
           </a-form-item>
         </a-form>
         <a-form :form="form">
           <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol" label="副单位3">
             <a-input placeholder="请输入副单位3(大单位)" style="width:48%" v-decorator.trim="[ 'otherUnitThree' ]" />
             =
-            <a-input suffix="基本单位" placeholder="请输入比例3" style="width:48%" v-decorator.trim="[ 'ratioThree' ]" />
+            <a-input :suffix="chained ? '副单位2' : '基本单位'" placeholder="请输入比例3" style="width:48%" v-decorator.trim="[ 'ratioThree' ]" />
           </a-form-item>
         </a-form>
       </a-spin>
@@ -64,6 +68,7 @@
       return {
         title:"操作",
         visible: false,
+        chained: false,
         model: {},
         isReadOnly: false,
         labelCol: {
@@ -103,6 +108,7 @@
       },
       edit (record) {
         this.form.resetFields();
+        this.chained = false
         this.model = Object.assign({}, record);
         this.visible = true;
         this.$nextTick(() => {
@@ -120,7 +126,7 @@
         this.form.validateFields((err, values) => {
           if (!err) {
             that.confirmLoading = true;
-            let formData = Object.assign(this.model, values);
+            let formData = Object.assign({}, this.model, values, { chained: this.chained });
             if(!formData.otherUnit) {
               that.$message.warning('抱歉，副单位不能为空！');
               that.confirmLoading = false;

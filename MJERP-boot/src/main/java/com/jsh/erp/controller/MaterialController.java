@@ -39,6 +39,8 @@ public class MaterialController extends BaseController {
 
     @Resource
     private MaterialService materialService;
+    @Resource
+    private com.jsh.erp.service.SkuCatalogService skuCatalog;
 
     @Resource
     private DepotItemService depotItemService;
@@ -367,6 +369,7 @@ public class MaterialController extends BaseController {
                     BigDecimal stock;
                     if(StringUtil.isNotEmpty(material.getSku())){
                         stock = depotItemService.getSkuStockByParam(depotId,material.getMeId(),null,null);
+                        if (material.getUnitId()!=null) stock = unitService.parseStockByUnit(stock, unit, material.getCommodityUnit());
                     } else {
                         stock = depotItemService.getCurrentStockByParam(depotId, material.getId());
                         if (material.getUnitId()!=null){
@@ -601,6 +604,8 @@ public class MaterialController extends BaseController {
             List<MaterialVo4Unit> list = materialService.getMaterialByBarCode(barCode);
             if(list!=null && list.size()>0) {
                 for(MaterialVo4Unit mvo: list) {
+                    if (list.size() == 1 && mvo.getMeId() != null) skuCatalog.attachRetail(mvo);
+                    mvo.setAliasScan(materialExtend == null && !barCode.contains(",") && !barCode.equals(mvo.getmBarCode()));
                     mvo.setMaterialOther(materialService.getMaterialOtherByParam(mpArr, mvo));
                     if ("LSCK".equals(prefixNo) || "LSTH".equals(prefixNo)) {
                         //零售价
@@ -711,6 +716,7 @@ public class MaterialController extends BaseController {
         BigDecimal stock;
         if (StringUtil.isNotEmpty(mvo.getSku())) {
             stock = depotItemService.getSkuStockByParam(mvo.getDepotId(), mvo.getMeId(), null, null);
+            if (mvo.getUnitId()!=null) stock = unitService.parseStockByUnit(stock, unitService.getUnit(mvo.getUnitId()), mvo.getCommodityUnit());
         } else {
             stock = depotItemService.getCurrentStockByParam(mvo.getDepotId(), mvo.getId());
             if (mvo.getUnitId() != null) {

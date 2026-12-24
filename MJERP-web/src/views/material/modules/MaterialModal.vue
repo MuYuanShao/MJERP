@@ -160,7 +160,7 @@
               <a-col :md="6" :sm="24">
                 <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol" label="多属性" data-step="15" data-title="多属性"
                   data-intro="多属性是针对的sku商品（比如服装、鞋帽、家纺行业），此处开关如果启用就可以在下方进行多sku的配置，配置具体的颜色、尺码之类的组合">
-                  <a-tooltip title="多属性针对服装、鞋帽、家纺等行业（注意不要勾选多单位，因为多属性商品不支持多单位，只支持单个的单位）">
+                  <a-tooltip title="每个属性组合是一个SKU，多单位时按规格生成每个包装对应的条码。">
                     <a-select mode="multiple" v-decorator="[ 'manySku' ]" showSearch optionFilterProp="children"
                       placeholder="请选择多属性（可多选）" @change="onManySkuChange" :disabled="attributeStatus">
                       <div slot="dropdownRender" slot-scope="menu">
@@ -293,9 +293,9 @@
   import UnitModal from '../../system/modules/UnitModal'
   import JEditableTable from '@/components/jeecg/JEditableTable'
   import { FormTypes, getRefPromise, VALIDATE_NO_PASSED, validateFormAndTables } from '@/utils/JEditableTableUtil'
-  import { changeNameToPinYin, checkMaterial, checkMaterialBarCode, getMaterialAttributeNameList, getMaterialAttributeValueListById, getMaxBarCode, queryMaterialCategoryTreeList } from '@/api/api'
-  import { autoJumpNextInput, handleIntroJs, removeByVal, addBigNumbers } from '@/utils/util'
-  import { getAction, httpAction } from '@/api/manage'
+  import { changeNameToPinYin, checkMaterial, checkMaterialBarCode, getMaterialAttributeNameList, getMaterialAttributeValueListById, queryMaterialCategoryTreeList } from '@/api/api'
+  import { autoJumpNextInput, handleIntroJs, removeByVal } from '@/utils/util'
+  import { getAction, httpAction, postAction } from '@/api/manage'
   import JImageUpload from '@/components/jeecg/JImageUpload'
   import JDate from '@/components/jeecg/JDate'
   import Vue from 'vue'
@@ -343,6 +343,8 @@
         skuTwoList: [],
         skuThreeList: [],
         meOldDataSource: [],
+        generatingCodes: false,
+        generation: 0,
         manySkuSelected: 0,
         model: {},
         showOkFlag: true,
@@ -507,6 +509,9 @@
         this.maxBarCodeInfo = ''
         this.visible = true
         this.meDeleteIdList = []
+        this.meOldDataSource = []
+        this.generation++
+        this.generatingCodes = false
         this.modalStyle = 'top:20px;height: 95%;'
         if(JSON.stringify(record) === '{}') {
           this.fileList = []
@@ -576,21 +581,9 @@
           this.meOldDataSource = res.data.rows || []
           //复制新增商品-初始化条码信息
           if(this.action === 'copyAdd') {
-            getMaxBarCode({}).then((res)=> {
-              if (res && res.code === 200) {
-                let maxBarCode = res.data.barCode
-                let meTableData = []
-                for (let i = 0; i < tab.dataSource.length; i++) {
-                  let meInfo = tab.dataSource[i]
-                  console.log(maxBarCode)
-                  console.log(addBigNumbers(maxBarCode, i+1))
-                  meInfo.barCode = addBigNumbers(maxBarCode, i+1)
-                  console.log(meInfo.barCode)
-                  meTableData.push(meInfo)
-                }
-                tab.dataSource = meTableData
-              }
-            })
+            this.nextCodes(tab.dataSource.length).then(codes => {
+              tab.dataSource = tab.dataSource.map((row,i) => ({ ...row, barCode: codes[i] }))
+            }).catch(e => this.$message.error(e.message))
           }
         }).finally(() => {
           tab.loading = false
@@ -671,9 +664,12 @@
           this.$message.warning('抱歉，序列号和批号只能选择一项！');
           return;
         }
-        if(formData.manySku && formData.unitId) {
-          this.$message.warning('抱歉，多属性商品不能勾选多单位，请切换为单个单位！');
-          return;
+        if (this.generatingCodes) return this.$message.warning('正在分配条码，请稍候')
+        const seen = new Set()
+        for (const row of formData.meList) {
+          const key = JSON.stringify([row.sku || '', row.commodityUnit])
+          if (seen.has(key)) return this.$message.warning('同一规格和单位请使用辅助条码')
+          seen.add(key)
         }
         //校验商品是否存在，通过校验商品的名称、型号、规格、颜色、单位、制造商等
         let param = {
@@ -712,7 +708,7 @@
                   }
                 }
               }
-              if(!formData.unit) {
+              if(!formData.unit && !formData.meList.some(row => row.sku)) {
                 //此时为多单位
                 if (formData.meList.length<2){
                   this.$message.warning('多单位的商品条码行数至少要有两行，请再新增一行条码信息！');
@@ -752,7 +748,7 @@
                     return;
                   }
                 }
-                if(formData.sku) {
+                if(formData.meList[i].sku) {
                   skuCount++
                 }
               }
@@ -1023,42 +1019,40 @@
             }
           }
         }
-        let meTableData = []
-        getMaxBarCode({}).then((res)=>{
-          if(res && res.code===200) {
-            let k = 0
-            let maxBarCode = res.data.barCode
-            for (let i = 0; i < barCodeSku.length; i++) {
-              let currentBarCode = ''
-              let currentId = ''
-              let purchaseDecimal = ''
-              let commodityDecimal = ''
-              let wholesaleDecimal = ''
-              let lowDecimal = ''
-              for (let j = 0; j < this.meOldDataSource.length; j++) {
-                if(barCodeSku[i] === this.meOldDataSource[j].sku) {
-                  currentBarCode = this.meOldDataSource[j].barCode
-                  currentId = this.meOldDataSource[j].id
-                  purchaseDecimal = this.meOldDataSource[j].purchaseDecimal
-                  commodityDecimal = this.meOldDataSource[j].commodityDecimal
-                  wholesaleDecimal = this.meOldDataSource[j].wholesaleDecimal
-                  lowDecimal = this.meOldDataSource[j].lowDecimal
-                }
-              }
-              if(currentBarCode) {
-                //此时说明该sku之前就存在
-                meTableData.push({id: currentId, barCode: currentBarCode, commodityUnit: unit, sku: barCodeSku[i],
-                  purchaseDecimal: purchaseDecimal, commodityDecimal: commodityDecimal,
-                  wholesaleDecimal: wholesaleDecimal, lowDecimal: lowDecimal})
-              } else {
-                k = k+1
-                currentBarCode = addBigNumbers(maxBarCode, k)
-                meTableData.push({barCode: currentBarCode, commodityUnit: unit, sku: barCodeSku[i]})
+        this.syncPackages(barCodeSku, this.unitChecked ? this.form.getFieldValue('unitId') : null, unit)
+      },
+      async nextCodes (count) {
+        if (!count) return []
+        const res = await postAction('/codes/allocate', { kind:'BARCODE', count })
+        if (res.code !== 200) throw new Error((res.data && res.data.message) || '条码分配失败')
+        return res.data
+      },
+      syncPackages (skus, unitId, single) {
+        const generation = ++this.generation
+        const config = this.unitList.find(u => u.id === unitId)
+        const units = config ? [config.basicUnit, config.otherUnit, config.otherUnitTwo, config.otherUnitThree].filter(Boolean) : [single || '']
+        this.generatingCodes = true
+        this.$refs.editableMeTable.getValues(async (error, values) => {
+          try {
+            const old = [...(values || []), ...this.meOldDataSource]
+            const rows = []
+            for (const sku of skus) {
+              for (const commodityUnit of units) {
+                const match = old.find(row => (row.sku || '') === sku && (row.commodityUnit === commodityUnit || !row.commodityUnit && commodityUnit === units[0]))
+                rows.push({ ...match, sku, commodityUnit })
               }
             }
-            this.meTable.dataSource = meTableData
+            const missing = rows.filter(row => !row.barCode)
+            const codes = await this.nextCodes(missing.length)
+            if (generation !== this.generation) return
+            missing.forEach((row,i) => { row.barCode = codes[i] })
+            this.meTable.dataSource = rows
+          } catch (e) {
+            this.$message.error(e.message)
+          } finally {
+            if (generation === this.generation) this.generatingCodes = false
           }
-        })
+        }, false)
       },
       getNumByField(field) {
         let num = 0
@@ -1075,18 +1069,9 @@
         if(this.unitStatus == false) {
           unit = this.form.getFieldValue('unit')
         }
-        if(this.maxBarCodeInfo === '') {
-          getMaxBarCode({}).then((res)=> {
-            if (res && res.code === 200) {
-              this.maxBarCodeInfo = res.data.barCode
-              this.maxBarCodeInfo = addBigNumbers(this.maxBarCodeInfo, 1)
-              target.setValues([{rowKey: row.id, values: {barCode: this.maxBarCodeInfo, commodityUnit: unit?unit:''}}])
-            }
-          })
-        } else {
-          this.maxBarCodeInfo = addBigNumbers(this.maxBarCodeInfo, 1)
-          target.setValues([{rowKey: row.id, values: {barCode: this.maxBarCodeInfo, commodityUnit: unit?unit:''}}])
-        }
+        this.nextCodes(1).then(codes => {
+          target.setValues([{rowKey: row.id, values: {barCode: codes[0], commodityUnit: unit || ''}}])
+        }).catch(e => this.$message.error(e.message))
       },
       onDeleted(value) {
         this.meDeleteIdList = (value)
@@ -1105,6 +1090,8 @@
       },
       //修改商品明细中的价格触发计算
       changeDecimalByValue(row) {
+        // Each SKU has independently maintained package prices.
+        if (row.sku) return
         let unitArr = this.unitList
         let basicUnit = '', otherUnit = '', ratio = 1, otherUnitTwo = '', ratioTwo = 1, otherUnitThree = '', ratioThree = 1
         for (let i = 0; i < unitArr.length; i++) {
@@ -1265,59 +1252,11 @@
           this.meTable.dataSource = mArr
         })
       },
-      manyUnitOnChange(value) {
-        let unitArr = this.unitList
-        let basicUnit = '', otherUnit = '', ratio = 1, otherUnitTwo = '', ratioTwo = 1, otherUnitThree = '', ratioThree = 1
-        for (let i = 0; i < unitArr.length; i++) {
-          if(unitArr[i].id === value) {
-            basicUnit = unitArr[i].basicUnit
-            otherUnit = unitArr[i].otherUnit
-            ratio = unitArr[i].ratio
-            if(unitArr[i].otherUnitTwo) {
-              otherUnitTwo = unitArr[i].otherUnitTwo
-              ratioTwo = unitArr[i].ratioTwo
-            }
-            if(unitArr[i].otherUnitThree) {
-              otherUnitThree = unitArr[i].otherUnitThree
-              ratioThree = unitArr[i].ratioThree
-            }
-          }
-        }
+      manyUnitOnChange (value) {
         this.$refs.editableMeTable.getValues((error, values) => {
-          let mArr = values, basicPurchaseDecimal='', basicCommodityDecimal='', basicWholesaleDecimal='', basicLowDecimal=''
-          for (let i = 0; i < mArr.length; i++) {
-            let mInfo = mArr[i]
-            if(i===0) {
-              mInfo.commodityUnit = basicUnit
-              basicPurchaseDecimal = mInfo.purchaseDecimal
-              basicCommodityDecimal = mInfo.commodityDecimal
-              basicWholesaleDecimal = mInfo.wholesaleDecimal
-              basicLowDecimal = mInfo.lowDecimal
-            } else {
-              //副单位进行换算
-              mInfo.commodityUnit = otherUnit
-              if(basicPurchaseDecimal) { mInfo.purchaseDecimal = (basicPurchaseDecimal*ratio).toFixed(2)}
-              if(basicCommodityDecimal) { mInfo.commodityDecimal = (basicCommodityDecimal*ratio).toFixed(2)}
-              if(basicWholesaleDecimal) { mInfo.wholesaleDecimal = (basicWholesaleDecimal*ratio).toFixed(2)}
-              if(basicLowDecimal) { mInfo.lowDecimal = (basicLowDecimal*ratio).toFixed(2)}
-              if(otherUnitTwo && i===2) {
-                mInfo.commodityUnit = otherUnitTwo
-                if(basicPurchaseDecimal) { mInfo.purchaseDecimal = (basicPurchaseDecimal*ratioTwo).toFixed(2)}
-                if(basicCommodityDecimal) { mInfo.commodityDecimal = (basicCommodityDecimal*ratioTwo).toFixed(2)}
-                if(basicWholesaleDecimal) { mInfo.wholesaleDecimal = (basicWholesaleDecimal*ratioTwo).toFixed(2)}
-                if(basicLowDecimal) { mInfo.lowDecimal = (basicLowDecimal*ratioTwo).toFixed(2)}
-              }
-              if(otherUnitThree && i===3) {
-                mInfo.commodityUnit = otherUnitThree
-                if(basicPurchaseDecimal) { mInfo.purchaseDecimal = (basicPurchaseDecimal*ratioThree).toFixed(2)}
-                if(basicCommodityDecimal) { mInfo.commodityDecimal = (basicCommodityDecimal*ratioThree).toFixed(2)}
-                if(basicWholesaleDecimal) { mInfo.wholesaleDecimal = (basicWholesaleDecimal*ratioThree).toFixed(2)}
-                if(basicLowDecimal) { mInfo.lowDecimal = (basicLowDecimal*ratioThree).toFixed(2)}
-              }
-            }
-          }
-          this.meTable.dataSource = mArr
-        })
+          const skus = Array.from(new Set((values || []).map(r => r.sku).filter(Boolean)))
+          this.syncPackages(skus.length ? skus : [''], value)
+        }, false)
       },
       unitOnChange (e) {
         let isChecked = e.target.checked;
@@ -1329,6 +1268,10 @@
           this.unitStatus = false;
           this.manyUnitStatus = true;
           this.unitChecked = false;
+          this.$refs.editableMeTable.getValues((err, rows) => {
+            const skus = Array.from(new Set((rows || []).map(r => r.sku || '')))
+            if (skus.length) this.syncPackages(skus, null, this.form.getFieldValue('unit'))
+          })
         }
       },
       addUnit() {

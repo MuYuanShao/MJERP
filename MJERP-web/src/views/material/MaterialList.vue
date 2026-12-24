@@ -123,6 +123,7 @@
         </div>
         <!-- 操作按钮区域 -->
         <div class="table-operator"  style="margin-top: 5px">
+          <a-button v-if="codeOwner" @click="$refs.codes.open()" icon="setting">编码规则与档案</a-button>
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="handleAdd" type="primary" icon="plus">新增</a-button>
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="batchDel" icon="delete">删除</a-button>
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="batchSetStatus(true)" icon="check-square">启用</a-button>
@@ -172,6 +173,8 @@
             :rowSelection="{selectedRowKeys: selectedRowKeys, onChange: onSelectChange, columnWidth:'40px'}"
             @change="handleTableChange">
             <span slot="action" slot-scope="text, record">
+              <a @click="$refs.codes.open(record)">包装条码</a>
+              <a-divider type="vertical" />
               <a @click="handleEdit(record)">编辑</a>
               <a-divider v-if="btnEnableList.indexOf(1)>-1" type="vertical" />
               <a v-if="btnEnableList.indexOf(1)>-1" @click="handleCopyAdd(record)">复制</a>
@@ -212,6 +215,7 @@
         </div>
         <!-- table区域-end -->
         <!-- 表单区域 -->
+        <code-center ref="codes" :owner="codeOwner" />
         <material-modal ref="modalForm" @ok="modalFormOk"></material-modal>
         <import-file-modal ref="modalImportForm" @ok="modalFormOk"></import-file-modal>
         <batch-set-info-modal ref="batchSetInfoModalForm" @ok="modalFormOk"></batch-set-info-modal>
@@ -220,6 +224,8 @@
   </a-row>
 </template>
 <script>
+  import CodeCenter from './modules/CodeCenter'
+  import { USER_INFO } from '@/store/mutation-types'
   import MaterialModal from './modules/MaterialModal'
   import ImportFileModal from '@/components/tools/ImportFileModal'
   import BatchSetInfoModal from './modules/BatchSetInfoModal'
@@ -235,6 +241,7 @@
     name: "MaterialList",
     mixins:[JeecgListMixin],
     components: {
+      CodeCenter,
       MaterialModal,
       ImportFileModal,
       BatchSetInfoModal,
@@ -242,7 +249,9 @@
       JDate
     },
     data () {
+      const current = Vue.ls.get(USER_INFO) || {}
       return {
+        codeOwner: !!current.tenantId && current.tenantId === current.id,
         categoryTree:[],
         mPropertyListShort: '',
         model: {},
@@ -296,7 +305,7 @@
             title: '操作',
             dataIndex: 'action',
             align:"center",
-            width: 100,
+            width: 182,
             scopedSlots: { customRender: 'action' },
           },
           {title: '图片', dataIndex: 'pic', width: 60, scopedSlots: { customRender: 'customPic' }},

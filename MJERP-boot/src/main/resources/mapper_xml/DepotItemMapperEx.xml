@@ -22,6 +22,7 @@
     </resultMap>
 
     <resultMap extends="com.jsh.erp.datasource.mappers.DepotItemMapper.BaseResultMap" id="ResultWithInfoExMap" type="com.jsh.erp.datasource.entities.DepotItemVo4WithInfoEx">
+        <result column="pack_ratio" jdbcType="DECIMAL" property="packRatio" />
         <result column="MName" jdbcType="VARCHAR" property="MName" />
         <result column="MModel" jdbcType="VARCHAR" property="MModel" />
         <result column="MaterialUnit" jdbcType="VARCHAR" property="MaterialUnit" />
@@ -113,7 +114,7 @@
     <insert id="batchInsert" parameterType="java.util.List">
         insert into jsh_depot_item (header_id, material_id, material_extend_id, material_unit, sku, oper_number,
         basic_number, unit_price, purchase_unit_price, tax_unit_price, all_price, remark, depot_id, another_depot_id,
-        tax_rate, tax_money, tax_last_money, material_type, sn_list, batch_number, expiration_date, link_id)
+        tax_rate, tax_money, tax_last_money, material_type, sn_list, batch_number, expiration_date, link_id, pack_ratio)
         values
         <foreach collection="list" item="item" separator=",">
             (#{item.headerId,jdbcType=BIGINT}, #{item.materialId,jdbcType=BIGINT},
@@ -123,7 +124,7 @@
             #{item.remark,jdbcType=VARCHAR}, #{item.depotId,jdbcType=BIGINT}, #{item.anotherDepotId,jdbcType=BIGINT},
             #{item.taxRate,jdbcType=DECIMAL}, #{item.taxMoney,jdbcType=DECIMAL}, #{item.taxLastMoney,jdbcType=DECIMAL},
             #{item.materialType,jdbcType=VARCHAR}, #{item.snList,jdbcType=VARCHAR}, #{item.batchNumber,jdbcType=VARCHAR},
-            #{item.expirationDate,jdbcType=TIMESTAMP}, #{item.linkId,jdbcType=BIGINT})
+            #{item.expirationDate,jdbcType=TIMESTAMP}, #{item.linkId,jdbcType=BIGINT}, #{item.packRatio,jdbcType=DECIMAL})
         </foreach >
     </insert>
 
@@ -335,7 +336,7 @@
     </select>
 
     <select id="getDetailList" parameterType="com.jsh.erp.datasource.entities.DepotItemExample" resultMap="ResultWithInfoExMap">
-        select di.*,m.name MName,m.model MModel,m.unit MaterialUnit,m.color MColor,m.standard MStandard,m.mfrs MMfrs,m.weight, m.position, m.img_name,
+        select di.*,m.name MName,m.model MModel,di.material_unit MaterialUnit,m.color MColor,m.standard MStandard,m.mfrs MMfrs,m.weight, m.position, m.img_name,
         m.other_field1 MOtherField1,m.other_field2 MOtherField2,m.other_field3 MOtherField3,m.enable_serial_number, m.enable_batch_number,
         m.brand, dp1.name DepotName,dp2.name AnotherDepotName, me.bar_code barCode, me.purchase_decimal
         from jsh_depot_item di
@@ -349,7 +350,7 @@
     </select>
 
     <select id="getBillDetailListByIds" resultType="com.jsh.erp.datasource.entities.DepotItemVo4WithInfoEx">
-        select di.*,m.name MName,m.model MModel,m.unit MaterialUnit,m.color MColor,m.standard MStandard,m.mfrs MMfrs,m.weight, m.position, m.img_name,
+        select di.*,m.name MName,m.model MModel,di.material_unit MaterialUnit,m.color MColor,m.standard MStandard,m.mfrs MMfrs,m.weight, m.position, m.img_name,
         m.other_field1 MOtherField1,m.other_field2 MOtherField2,m.other_field3 MOtherField3,m.enable_serial_number, m.enable_batch_number,
         m.brand, dp1.name DepotName,dp2.name AnotherDepotName, me.bar_code barCode, me.purchase_decimal
         from jsh_depot_item di
@@ -714,7 +715,9 @@
         left JOIN jsh_depot_item di on dh.id=di.header_id
         where 1=1
         <if test="meId != null">
-            and di.material_extend_id=#{meId}
+            and exists (select 1 from jsh_material_extend chosen
+              where chosen.id=#{meId} and chosen.material_id=di.material_id
+              and chosen.sku=di.sku and chosen.tenant_id=di.tenant_id)
         </if>
         and dh.sub_type='盘点复盘'
         <if test="depotList.size()>0">
@@ -778,7 +781,9 @@
         left join jsh_depot_item di on dh.id=di.header_id and ifnull(di.delete_flag,'0') !='1'
         where 1=1
         and ifnull(dh.delete_flag,'0') !='1'
-        and di.material_extend_id=#{meId}
+        and exists (select 1 from jsh_material_extend chosen
+              where chosen.id=#{meId} and chosen.material_id=di.material_id
+              and chosen.sku=di.sku and chosen.tenant_id=di.tenant_id)
         and ifnull(di.sku,'') !=''
         <if test="forceFlag">
             and (dh.status = '1' or dh.status = '2' or dh.status = '3')
@@ -1035,6 +1040,7 @@
         left join jsh_material m on m.id=di.material_id and ifnull(m.delete_flag, '0') != '1'
         left join jsh_material_extend me on me.material_id=m.id and ifnull(me.delete_flag,'0') !='1'
         where me.bar_code= #{barCode}
+        and coalesce(di.sku,'')=coalesce(me.sku,'')
         <if test="name != null">
             <bind name="bindName" value="'%'+name+'%'"/>
             and di.batch_number like #{bindName}

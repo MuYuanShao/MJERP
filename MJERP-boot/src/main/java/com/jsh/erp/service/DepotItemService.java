@@ -423,6 +423,7 @@ public class DepotItemService {
             checkAssembleWithMaterialType(rowArr, depotHead.getSubType());
             //校验多行明细当中是否存在重复的序列号
             checkSerialNumberRepeatWithCurrent(rowArr);
+            Map<List<Object>,BigDecimal> outgoing = new HashMap<>();
             List<DepotItem> depotItemList = new ArrayList<>();
             for (int i = 0; i < rowArr.size(); i++) {
                 DepotItem depotItem = new DepotItem();
@@ -434,6 +435,7 @@ public class DepotItemService {
                     throw new BusinessRunTimeException(ExceptionConstants.MATERIAL_BARCODE_IS_NOT_EXIST_CODE,
                             String.format(ExceptionConstants.MATERIAL_BARCODE_IS_NOT_EXIST_MSG, barCode));
                 }
+                barCode = materialExtend.getBarCode();
                 depotItem.setMaterialId(materialExtend.getMaterialId());
                 depotItem.setMaterialExtendId(materialExtend.getId());
                 depotItem.setMaterialUnit(rowObj.getString("unit"));
@@ -521,9 +523,7 @@ public class DepotItemService {
                 if (StringUtil.isExist(rowObj.get("expirationDate"))) {
                     depotItem.setExpirationDate(rowObj.getDate("expirationDate"));
                 }
-                if (StringUtil.isExist(rowObj.get("sku"))) {
-                    depotItem.setSku(rowObj.getString("sku"));
-                }
+                depotItem.setSku(materialExtend.getSku());
                 if (StringUtil.isExist(rowObj.get("linkId"))) {
                     depotItem.setLinkId(rowObj.getLong("linkId"));
                 }
@@ -533,22 +533,8 @@ public class DepotItemService {
                     depotItem.setOperNumber(rowObj.getBigDecimal("operNumber"));
                     String unit = rowObj.get("unit").toString();
                     BigDecimal oNumber = rowObj.getBigDecimal("operNumber");
-                    if (StringUtil.isNotEmpty(unitInfo.getName())) {
-                        String basicUnit = unitInfo.getBasicUnit(); //基本单位
-                        if (unit.equals(basicUnit)) { //如果等于基本单位
-                            depotItem.setBasicNumber(oNumber); //数量一致
-                        } else if (unit.equals(unitInfo.getOtherUnit())) { //如果等于副单位
-                            depotItem.setBasicNumber(oNumber.multiply(unitInfo.getRatio())); //数量乘以比例
-                        } else if (unit.equals(unitInfo.getOtherUnitTwo())) { //如果等于副单位2
-                            depotItem.setBasicNumber(oNumber.multiply(unitInfo.getRatioTwo())); //数量乘以比例
-                        } else if (unit.equals(unitInfo.getOtherUnitThree())) { //如果等于副单位3
-                            depotItem.setBasicNumber(oNumber.multiply(unitInfo.getRatioThree())); //数量乘以比例
-                        } else {
-                            depotItem.setBasicNumber(oNumber); //数量一致
-                        }
-                    } else {
-                        depotItem.setBasicNumber(oNumber); //其他情况
-                    }
+                    depotItem.setPackRatio(SkuUnits.basic(unitInfo,unit,materialExtend.getCommodityUnit(),BigDecimal.ONE));
+                    depotItem.setBasicNumber(SkuUnits.basic(unitInfo,unit,materialExtend.getCommodityUnit(),oNumber));
                 }
                 //如果数量+已完成数量>原订单数量，给出预警(判断前提是存在关联订单|关联请购单)
                 String linkStr = StringUtil.isNotEmpty(depotHead.getLinkNumber())? depotHead.getLinkNumber(): depotHead.getLinkApply();
@@ -672,11 +658,7 @@ public class DepotItemService {
                         stock = getOneBatchNumberStock(depotItem.getDepotId(), barCode, depotItem.getBatchNumber());
                         stockMsg += "-批号" + depotItem.getBatchNumber();
                     }
-                    BigDecimal thisRealNumber = depotItem.getBasicNumber()==null?BigDecimal.ZERO:depotItem.getBasicNumber();
-                    if(StringUtil.isNotEmpty(depotItem.getBatchNumber())) {
-                        //对于批次商品，直接使用当前填写的数量
-                        thisRealNumber = depotItem.getOperNumber()==null?BigDecimal.ZERO:depotItem.getOperNumber();
-                    }
+                    BigDecimal thisRealNumber = SkuUnits.accumulate(outgoing, depotItem);
                     if(systemConfigService.getForceApprovalFlag() && "0".equals(depotHead.getStatus())) {
                         //如果开启强审核，并且没有保存的同时审核，则跳过库存判断
                     } else {
@@ -1430,16 +1412,9 @@ public class DepotItemService {
         Boolean inOutManageFlag = systemConfigService.getInOutManageFlag();
         List<DepotItemVoBatchNumberList> list =  depotItemMapperEx.getBatchNumberList(null, null,
                 depotId, barCode, batchNumber, forceFlag, inOutManageFlag);
-        if(list!=null && list.size()>0) {
-            DepotItemVoBatchNumberList bn = list.get(0);
-            totalNum = bn.getTotalNum();
-            if(bn.getTotalNum()!=null && bn.getTotalNum().compareTo(BigDecimal.ZERO)>0) {
-                if(bn.getUnitId()!=null) {
-                    Unit unit = unitService.getUnit(bn.getUnitId());
-                    String commodityUnit = bn.getCommodityUnit();
-                    totalNum = unitService.parseStockByUnit(bn.getTotalNum(), unit, commodityUnit);
-                }
-            }
+        // Stock enforcement compares base quantities, never rounded package quantities.
+        if (list != null) for (DepotItemVoBatchNumberList row : list) {
+            if (row.getTotalNum() != null) totalNum = totalNum.add(row.getTotalNum());
         }
         return totalNum;
     }
@@ -1590,6 +1565,7 @@ public class DepotItemService {
      * @throws Exception
      */
     public void checkMaterialStock(String number, Long headerId) throws Exception {
+        Map<List<Object>,BigDecimal> outgoing = new HashMap<>();
         List<DepotItem> depotItemList = getListByHeaderId(headerId);
         for (DepotItem depotItem : depotItemList) {
             Material material = materialService.getMaterial(depotItem.getMaterialId());
@@ -1605,11 +1581,7 @@ public class DepotItemService {
                 stock = getOneBatchNumberStock(depotItem.getDepotId(), materialExtend.getBarCode(), depotItem.getBatchNumber());
                 stockMsg += "-批号" + depotItem.getBatchNumber();
             }
-            BigDecimal thisRealNumber = depotItem.getBasicNumber()==null?BigDecimal.ZERO:depotItem.getBasicNumber();
-            if(StringUtil.isNotEmpty(depotItem.getBatchNumber())) {
-                //对于批次商品，直接使用当前填写的数量
-                thisRealNumber = depotItem.getOperNumber()==null?BigDecimal.ZERO:depotItem.getOperNumber();
-            }
+            BigDecimal thisRealNumber = SkuUnits.accumulate(outgoing, depotItem);
             if(stock.compareTo(thisRealNumber)<0){
                 throw new BusinessRunTimeException(ExceptionConstants.BILL_MATERIAL_STOCK_NOT_ENOUGH_CODE,
                         String.format(ExceptionConstants.BILL_MATERIAL_STOCK_NOT_ENOUGH_MSG, number, stockMsg));

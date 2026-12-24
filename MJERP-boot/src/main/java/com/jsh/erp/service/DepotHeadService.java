@@ -72,7 +72,7 @@ public class DepotHeadService {
     @Resource
     private AccountItemService accountItemService;
     @Resource
-    private SequenceService sequenceService;
+    private CodeRuleService codeRules;
     @Resource
     private RedisService redisService;
     @Resource
@@ -1952,7 +1952,7 @@ public class DepotHeadService {
             }
             depotHead.setLinkNumber(oldNumber);
             //给单号重新赋值
-            String number = prefixNo + sequenceService.buildOnlyNumber();
+            String number = codeRules.allocate("BILL",prefixNo,1).get(0);
             depotHead.setNumber(number);
             depotHead.setDefaultNumber(number);
             depotHead.setOperTime(new Date());

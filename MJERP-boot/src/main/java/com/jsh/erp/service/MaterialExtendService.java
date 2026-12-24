@@ -38,6 +38,10 @@ public class MaterialExtendService {
     private UserService userService;
     @Resource
     private RedisService redisService;
+    @Resource
+    private SkuCatalogService skuCatalog;
+    @Resource
+    private CodeRuleService codeRules;
     
     public MaterialExtend getMaterialExtend(long id)throws Exception {
         MaterialExtend result=null;
@@ -78,6 +82,7 @@ public class MaterialExtendService {
         JSONArray insertedJson = new JSONArray();
         JSONArray updatedJson = new JSONArray();
         JSONArray deletedJson = obj.getJSONArray("meDeleteIdList");
+        if (deletedJson == null) deletedJson = new JSONArray();
         JSONArray sortJson = JSONArray.parseArray(sortList);
         if (null != meArr) {
             if("insert".equals(type)){
@@ -89,7 +94,7 @@ public class MaterialExtendService {
                 for (int i = 0; i < meArr.size(); i++) {
                     JSONObject tempJson = meArr.getJSONObject(i);
                     String tempId = tempJson.getString("id");
-                    if(tempId.length()>19){
+                    if(tempId == null || !tempId.matches("[0-9]{1,19}")){
                         insertedJson.add(tempJson);
                     } else {
                         updatedJson.add(tempJson);
@@ -99,17 +104,10 @@ public class MaterialExtendService {
                 if(StringUtil.isNotEmpty(obj.getString("manySku"))) {
                     //1.先查询原来的条码列表
                     List<MaterialExtendVo4List> meList = materialExtendMapperEx.getDetailList(materialId);
-                    //2.构造新的条码列表map
-                    Map<String, String> barCodeMap = new HashMap<>();
-                    for (int i = 0; i < meArr.size(); i++) {
-                        JSONObject tempJson = meArr.getJSONObject(i);
-                        barCodeMap.put(tempJson.getString("barCode"),tempJson.getString("barCode"));
-                    }
-                    //3.如果老的条码在新的里面不存在，则丢入删除队列
-                    for(MaterialExtendVo4List me: meList) {
-                        if(barCodeMap.get(me.getBarCode()) == null) {
-                            deletedJson.add(me.getId());
-                        }
+                    Set<Long> retained = new HashSet<>();
+                    for (int i=0;i<updatedJson.size();i++) retained.add(updatedJson.getJSONObject(i).getLong("id"));
+                    for (MaterialExtendVo4List me : meList) {
+                        if (!retained.contains(me.getId()) && !deletedJson.contains(me.getId())) deletedJson.add(me.getId());
                     }
                 }
             }
@@ -166,6 +164,11 @@ public class MaterialExtendService {
                 JSONObject tempUpdatedJson = JSONObject.parseObject(updatedJson.getString(i));
                 MaterialExtend materialExtend = new MaterialExtend();
                 materialExtend.setId(tempUpdatedJson.getLong("id"));
+                MaterialExtend previous = getMaterialExtend(materialExtend.getId());
+                if (previous == null || !materialId.equals(previous.getMaterialId()))
+                    throw SkuUnits.error("商品条码归属不匹配");
+                if (!Objects.equals(Objects.toString(previous.getSku(),""),tempUpdatedJson.getString("sku")))
+                    throw SkuUnits.error("不能将已保存条码转至其他规格");
                 if (StringUtils.isNotEmpty(tempUpdatedJson.getString("barCode"))) {
                     int exist = checkIsBarCodeExist(tempUpdatedJson.getLong("id"), tempUpdatedJson.getString("barCode"));
                     if(exist>0) {
@@ -266,6 +269,7 @@ public class MaterialExtendService {
 
     public int checkIsBarCodeExist(Long id, String barCode)throws Exception {
         MaterialExtendExample example = new MaterialExtendExample();
+        if (!Objects.equals(barCode,skuCatalog.canonical(codeRules.tenant(false),barCode))) return 1;
         MaterialExtendExample.Criteria criteria = example.createCriteria();
         criteria.andBarCodeEqualTo(barCode);
         if (id > 0) {
@@ -387,6 +391,7 @@ public class MaterialExtendService {
     }
 
     public MaterialExtend getInfoByBarCode(String barCode)throws Exception {
+        barCode = skuCatalog.canonical(codeRules.tenant(false),barCode);
         MaterialExtendExample example = new MaterialExtendExample();
         example.createCriteria().andBarCodeEqualTo(barCode)
                 .andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED);
