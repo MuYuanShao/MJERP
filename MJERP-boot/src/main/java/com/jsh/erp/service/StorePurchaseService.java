@@ -24,6 +24,7 @@ public class StorePurchaseService {
     private final UserService users;
     private final DepotService depots;
     private final SystemConfigService config;
+    private final StoreSkuCostService costService;
 
     public StorePurchaseService(JdbcTemplate db, UserService users, DepotService depots,
                                 SystemConfigService config) {
@@ -31,6 +32,7 @@ public class StorePurchaseService {
         this.users = users;
         this.depots = depots;
         this.config = config;
+        this.costService = new StoreSkuCostService(db, config);
     }
 
     private User currentUser() {
@@ -54,10 +56,21 @@ public class StorePurchaseService {
         return user != null && user.getId() != null && user.getId().equals(user.getTenantId());
     }
 
-    /** New flow is active for every tenant that has started store / accounting HQ setup. */
+    /** Tenant switch for the new store flow; default off keeps the legacy purchase flow. */
+    private boolean storePurchaseGateEnabled() {
+        if (config == null) return false;
+        try {
+            return config.getStorePurchaseFlag();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** New flow is active for tenants that enabled the switch and have store / accounting HQ setup. */
     public boolean isStoreReceiptFlowActive(User user, String type, String subType) {
         if (user == null || user.getTenantId() == null || user.getTenantId() <= 0) return false;
         if (!"入库".equals(type) || !"采购".equals(subType)) return false;
+        if (!storePurchaseGateEnabled()) return false;
         try {
             long tenant = user.getTenantId();
             Integer count = db.queryForObject(
@@ -399,22 +412,21 @@ public class StorePurchaseService {
             throw new BusinessRunTimeException(400, "自动调拨失败：" + (e.getMessage() == null ? "调拨单写入异常" : e.getMessage()));
         }
 
-        // Refresh per-depot stock and cost after all posting rows are visible in the transaction.
-        boolean forceApproval = false;
-        try {
-            forceApproval = config.getForceApprovalFlag();
-        } catch (Exception ignored) {
-        }
-        Set<String> affected = new LinkedHashSet<>();
+        // Refresh stock and per-store + per-SKU cost after all posting rows are visible in the transaction.
+        Map<Long, Set<Long>> affected = new LinkedHashMap<>();
         for (ReceiptRow row : rows) {
-            affected.add(row.materialId + ":" + hqId);
+            Set<Long> depotSet = affected.get(row.materialId);
+            if (depotSet == null) {
+                depotSet = new LinkedHashSet<>();
+                affected.put(row.materialId, depotSet);
+            }
+            depotSet.add(hqId);
             if (!row.receiveDepotId.equals(hqId)) {
-                affected.add(row.materialId + ":" + row.receiveDepotId);
+                depotSet.add(row.receiveDepotId);
             }
         }
-        for (String pair : affected) {
-            String[] parts = pair.split(":");
-            recomputeStockAndCost(tenant, Long.valueOf(parts[0]), Long.valueOf(parts[1]), forceApproval);
+        for (Map.Entry<Long, Set<Long>> entry : affected.entrySet()) {
+            costService.recompute(tenant, entry.getKey(), entry.getValue());
         }
 
         List<Map<String, Object>> link = db.queryForList(
@@ -436,92 +448,12 @@ public class StorePurchaseService {
         return number;
     }
 
-    private void recomputeStockAndCost(long tenant, long materialId, long depotId, boolean forceApproval) {
-        BigDecimal initialQty = BigDecimal.ZERO;
-        List<BigDecimal> initial = db.queryForList(
-                "select ifnull(number,0) from jsh_material_initial_stock where material_id=? and depot_id=? " +
-                "and ifnull(delete_flag,'0')!='1' and (tenant_id=? or tenant_id is null)",
-                BigDecimal.class, materialId, depotId, tenant);
-        for (BigDecimal n : initial) if (n != null) initialQty = initialQty.add(n);
-
-        List<Map<String, Object>> current = db.queryForList(
-                "select id,current_unit_price from jsh_material_current_stock where tenant_id=? and material_id=? " +
-                "and depot_id=? and ifnull(delete_flag,'0')!='1' order by id desc limit 1",
-                tenant, materialId, depotId);
-        BigDecimal avg = current.isEmpty() ? BigDecimal.ZERO : nvl(toBigDecimal(current.get(0).get("current_unit_price")));
-        BigDecimal qty = initialQty;
-        BigDecimal amount = qty.multiply(avg);
-
-        String sql = "select dh.id, dh.type, dh.sub_type, di.basic_number, di.oper_number, di.pack_ratio, " +
-                "di.unit_price, di.all_price, di.depot_id, di.another_depot_id " +
-                "from jsh_depot_head dh join jsh_depot_item di on di.header_id=dh.id " +
-                "where dh.tenant_id=? and ifnull(dh.delete_flag,'0')!='1' and ifnull(di.delete_flag,'0')!='1' " +
-                "and di.material_id=? " +
-                "and (ifnull(dh.store_receipt_flag,'0')!='1' or dh.status in ('1','2','3')) " +
-                (forceApproval ? "and dh.status in ('1','2','3') " : "") +
-                "and ((dh.type='入库' and di.depot_id=?) or (dh.type='出库' and di.depot_id=?) " +
-                "or (dh.sub_type='调拨' and di.depot_id=?) or (dh.sub_type='调拨' and di.another_depot_id=?)) " +
-                "order by dh.oper_time asc, dh.id asc, di.id asc";
-        List<Map<String, Object>> moves = db.queryForList(sql, tenant, materialId, depotId, depotId, depotId, depotId);
-        for (Map<String, Object> move : moves) {
-            String type = str(move.get("type"));
-            String subType = str(move.get("sub_type"));
-            BigDecimal basic = toBigDecimal(move.get("basic_number"));
-            if (basic == null && toBigDecimal(move.get("oper_number")) != null) {
-                BigDecimal ratio = toBigDecimal(move.get("pack_ratio"));
-                basic = toBigDecimal(move.get("oper_number")).abs().multiply(ratio == null ? BigDecimal.ONE : ratio.abs());
-            }
-            basic = absolute(basic);
-            if (basic == null || basic.signum() == 0) continue;
-            BigDecimal lineValue = toBigDecimal(move.get("all_price"));
-            if (lineValue != null) lineValue = lineValue.abs();
-            Long fromId = toLong(move.get("depot_id"));
-            Long toId = toLong(move.get("another_depot_id"));
-            boolean transfer = "调拨".equals(subType);
-            if (transfer) {
-                if (fromId != null && fromId == depotId) {
-                    BigDecimal outCost = lineValue != null && lineValue.signum() != 0 ? lineValue : basic.multiply(avg);
-                    qty = qty.subtract(basic);
-                    amount = amount.subtract(outCost);
-                }
-                if (toId != null && toId == depotId) {
-                    BigDecimal inCost = lineValue != null && lineValue.signum() != 0 ? lineValue : basic.multiply(avg);
-                    qty = qty.add(basic);
-                    amount = amount.add(inCost);
-                }
-            } else if ("入库".equals(type)) {
-                BigDecimal inCost = lineValue != null ? lineValue : basic.multiply(avg);
-                qty = qty.add(basic);
-                amount = amount.add(inCost);
-            } else if ("出库".equals(type)) {
-                BigDecimal outCost = basic.multiply(avg);
-                qty = qty.subtract(basic);
-                amount = amount.subtract(outCost);
-            }
-            if (qty.signum() > 0 && amount.signum() > 0) {
-                avg = amount.divide(qty, 8, RoundingMode.HALF_UP);
-            } else if (qty.signum() == 0) {
-                amount = BigDecimal.ZERO;
-            }
-        }
-        if (qty.signum() > 0 && amount.signum() > 0) {
-            avg = amount.divide(qty, 8, RoundingMode.HALF_UP);
-        }
-        if (current.isEmpty()) {
-            db.update("insert into jsh_material_current_stock(material_id,depot_id,current_number,current_unit_price,tenant_id,delete_flag) " +
-                    "values(?,?,?,?,?,'0')", materialId, depotId, qty, avg, tenant);
-        } else {
-            db.update("update jsh_material_current_stock set current_number=?,current_unit_price=? where id=? and tenant_id=?",
-                    qty, avg, toLong(current.get(0).get("id")), tenant);
-        }
-    }
-
     public Map<String, Object> options() throws Exception {
         User user = currentUser();
         long tenant = tenantOf(user);
         Map<String, Object> result = new LinkedHashMap<>();
         Map<String, Object> hq = accountingDepot(tenant, false);
-        result.put("active", isStorePurchaseConfigured(tenant));
+        result.put("active", storePurchaseGateEnabled() && isStorePurchaseConfigured(tenant));
         if (hq == null) {
             result.put("accountingDepot", null);
             result.put("receivingDepots", Collections.emptyList());

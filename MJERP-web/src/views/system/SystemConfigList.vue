@@ -113,6 +113,12 @@
                 </a-form-item>
               </a-col>
               <a-col :lg="24" :md="24" :sm="24">
+                <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol" label="门店直收采购">
+                  <a-switch checked-children="启用" un-checked-children="关闭" v-model="storePurchaseFlagSwitch" @change="onStorePurchaseChange"></a-switch>
+                  （租户级开关，默认关闭。启用后，已配置门店/总仓的租户采购入库走“总仓统一采购、门店直收、自动调拨”新流程，并按门店+SKU核算移动加权平均成本；未配置门店的租户不受影响。关闭时恢复原有采购与成本流程）
+                </a-form-item>
+              </a-col>
+              <a-col :lg="24" :md="24" :sm="24">
                 <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol" label="先审核后打印">
                   <a-switch checked-children="启用" un-checked-children="关闭" v-model="auditPrintFlagSwitch" @change="onAuditPrintChange"></a-switch>
                   （启用后，零售管理、采购管理、销售管理和仓库管理下的单据，都需要先审核之后才能进行打印）
@@ -198,6 +204,7 @@
         zeroChangeAmountFlagSwitch: false, //零收付款
         customerStaticPriceFlagSwitch: false, //客户静态单价
         materialPriceTaxFlagSwitch: false, //商品价格含税
+        storePurchaseFlagSwitch: false, //门店直收采购新流程（租户级，默认关闭）
         labelCol: {
           xs: { span: 24 },
           sm: { span: 2 },
@@ -325,6 +332,9 @@
               }
               if (record.materialPriceTaxFlag != null) {
                 this.materialPriceTaxFlagSwitch = record.materialPriceTaxFlag == '1' ? true : false;
+              }
+              if (record.storePurchaseFlag != null) {
+                this.storePurchaseFlagSwitch = record.storePurchaseFlag == '1' ? true : false;
               }
             }
           } else {
@@ -456,6 +466,10 @@
       },
       onCustomerStaticPriceChange(checked) {
         this.model.customerStaticPriceFlag = checked?'1':'0'
+        this.handleChange()
+      },
+      onStorePurchaseChange(checked) {
+        this.model.storePurchaseFlag = checked?'1':'0'
         this.handleChange()
       },
       onMaterialPriceTaxChange(checked) {

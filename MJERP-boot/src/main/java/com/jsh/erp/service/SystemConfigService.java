@@ -657,6 +657,23 @@ public class SystemConfigService {
     }
 
     /**
+     * 获取门店直收采购新流程开关（租户级，默认关闭）
+     * @return
+     * @throws Exception
+     */
+    public boolean getStorePurchaseFlag() throws Exception {
+        boolean storePurchaseFlag = false;
+        List<SystemConfig> list = getSystemConfig();
+        if(list.size()>0) {
+            String flag = list.get(0).getStorePurchaseFlag();
+            if(("1").equals(flag)) {
+                storePurchaseFlag = true;
+            }
+        }
+        return storePurchaseFlag;
+    }
+
+    /**
      * Excel导出统一方法
      * @param title
      * @param head

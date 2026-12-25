@@ -70,6 +70,8 @@ public class DepotItemService {
     private LogService logService;
     @Resource
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+    @Resource
+    private StoreSkuCostService storeSkuCostService;
 
     private boolean isStoreReceiptPurchase(Long headerId) {
         if (headerId == null) return false;
@@ -1168,6 +1170,24 @@ public class DepotItemService {
      */
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public void updateCurrentUnitPrice(DepotItem depotItem) throws Exception {
+        if (depotItem != null && depotItem.getMaterialId() != null) {
+            Long tenantId = null;
+            try {
+                User user = userService.getCurrentUser();
+                if (user != null && user.getTenantId() != null) tenantId = user.getTenantId();
+            } catch (Exception ignored) {
+            }
+            if (tenantId == null) tenantId = depotItem.getTenantId();
+            if (tenantId != null && tenantId > 0 && storeSkuCostService.isEnabled(tenantId)) {
+                Set<Long> depots = new LinkedHashSet<>();
+                if (depotItem.getDepotId() != null) depots.add(depotItem.getDepotId());
+                if (depotItem.getAnotherDepotId() != null) depots.add(depotItem.getAnotherDepotId());
+                // REQ-013: with the switch on, cost is kept per store (all bound warehouses share it)
+                // and per SKU, instead of one global unit price per material for the whole tenant.
+                storeSkuCostService.recompute(tenantId, depotItem.getMaterialId(), depots);
+                return;
+            }
+        }
         Boolean forceFlag = systemConfigService.getForceApprovalFlag();
         //此处给出入库管理的传值默认为false，不然会导致查询不到销售相关的单据
         Boolean inOutManageFlag = false;

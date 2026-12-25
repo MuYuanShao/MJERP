@@ -49,6 +49,8 @@ public class SystemConfig {
 
     private String materialPriceTaxFlag;
 
+    private String storePurchaseFlag;
+
     private Long tenantId;
 
     private String deleteFlag;
@@ -243,6 +245,14 @@ public class SystemConfig {
 
     public void setMaterialPriceTaxFlag(String materialPriceTaxFlag) {
         this.materialPriceTaxFlag = materialPriceTaxFlag == null ? null : materialPriceTaxFlag.trim();
+    }
+
+    public String getStorePurchaseFlag() {
+        return storePurchaseFlag;
+    }
+
+    public void setStorePurchaseFlag(String storePurchaseFlag) {
+        this.storePurchaseFlag = storePurchaseFlag == null ? null : storePurchaseFlag.trim();
     }
 
     public Long getTenantId() {

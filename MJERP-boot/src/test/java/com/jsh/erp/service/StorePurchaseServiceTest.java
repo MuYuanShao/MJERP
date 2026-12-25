@@ -51,7 +51,11 @@ public class StorePurchaseServiceTest {
                 return arr;
             }
         };
-        service = new StorePurchaseService(db, users, depots, null);
+        SystemConfigService config = new SystemConfigService() {
+            @Override public boolean getStorePurchaseFlag() { return true; }
+            @Override public boolean getForceApprovalFlag() { return false; }
+        };
+        service = new StorePurchaseService(db, users, depots, config);
     }
 
     @Test public void locksAccountingDepotAndKeepsChosenReceivingDepot() throws Exception {
@@ -102,5 +106,23 @@ public class StorePurchaseServiceTest {
         assertEquals(900L, ((Number) hq.get("id")).longValue());
         assertEquals(901L, ((Number) options.get("defaultReceiveDepotId")).longValue());
         assertEquals(2, ((List<?>) options.get("receivingDepots")).size());
+    }
+
+    @Test public void tenantSwitchOffKeepsLegacyPurchaseFlow() throws Exception {
+        UserService users = new UserService() {
+            @Override public User getCurrentUser() { return user; }
+        };
+        SystemConfigService offConfig = new SystemConfigService() {
+            @Override public boolean getStorePurchaseFlag() { return false; }
+            @Override public boolean getForceApprovalFlag() { return false; }
+        };
+        StorePurchaseService offService = new StorePurchaseService(db, users, new DepotService() {
+            @Override public JSONArray findDepotByCurrentUser() { return new JSONArray(); }
+        }, offConfig);
+        assertFalse(offService.isStoreReceiptFlowActive(user, "入库", "采购"));
+        assertEquals(Boolean.FALSE, offService.options().get("active"));
+        // the switch only gates the new flow for ordinary receipt endpoints too
+        assertTrue(service.isStoreReceiptFlowActive(user, "入库", "采购"));
+        assertFalse(service.isStoreReceiptFlowActive(user, "出库", "采购"));
     }
 }

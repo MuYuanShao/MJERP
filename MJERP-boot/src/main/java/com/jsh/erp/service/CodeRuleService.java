@@ -141,7 +141,7 @@ public class CodeRuleService {
     private String source(String kind) {
         switch (kind) {
             case "PRODUCT": return "select id,name from jsh_material where tenant_id=? and delete_flag='0'";
-            case "SKU": return "select min(id) as id,concat(material_id,' / ',coalesce(nullif(coalesce(sku,''),''),'默认规格')) as name " +
+            case "SKU": return "select min(id) as id,concat(material_id,' / ',coalesce(nullif(min(coalesce(sku,'')),''),'默认规格')) as name " +
                     "from jsh_material_extend where tenant_id=? and delete_flag='0' group by material_id,coalesce(sku,'')";
             case "DEPOT": return "select id,name from jsh_depot where tenant_id=? and delete_flag='0'";
             case "SUPPLIER": return "select id,supplier as name from jsh_supplier where tenant_id=? and type='供应商' and delete_flag='0'";
